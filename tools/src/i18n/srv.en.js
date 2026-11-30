@@ -16,6 +16,7 @@ I18N.add('en', {
   srv_item_na: "This item is not available right now",
   srv_item_nf: "Item not found",
   srv_addon_invalid: "Invalid add-on",
+  srv_opt_na: "This option is not available for {1}: {2}",
   srv_addon_na: "This add-on is not available for {1}",
   srv_addon_one: "Pick one option per add-on group",
   srv_closed: "Online ordering is closed right now",

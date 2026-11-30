@@ -62,7 +62,7 @@ open(out+'/'+logic_name,'w',encoding='utf-8').write(logic_js)
 here=os.path.dirname(os.path.abspath(__file__))
 import glob
 # i18n core first, then every dictionary file (tools/src/i18n/<area>.<lang>.js), before any page script
-extra=[os.path.join(here,'src','i18n.js')]+sorted(glob.glob(os.path.join(here,'src','i18n','*.js')))+[os.path.join(here,'vendor','supabase-js-2.103.0.umd.js'),os.path.join(here,'vendor','qrcode-generator-1.4.4.js'),os.path.join(here,'src','cafe-api.js'),os.path.join(here,'src','track.js'),os.path.join(here,'src','story-config.js'),os.path.join(here,'src','backdrops-config.js')]
+extra=[os.path.join(here,'src','i18n.js')]+sorted(glob.glob(os.path.join(here,'src','i18n','*.js')))+[os.path.join(here,'vendor','supabase-js-2.103.0.umd.js'),os.path.join(here,'vendor','qrcode-generator-1.4.4.js'),os.path.join(here,'src','cafe-api.js'),os.path.join(here,'src','order-notify.js'),os.path.join(here,'src','track.js'),os.path.join(here,'src','story-config.js'),os.path.join(here,'src','backdrops-config.js')]
 tags=''
 for pth in extra:
     if not os.path.exists(pth): continue

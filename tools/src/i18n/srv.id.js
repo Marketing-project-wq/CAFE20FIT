@@ -16,6 +16,7 @@ I18N.add('id', {
   srv_item_na: "Menu tidak tersedia",
   srv_item_nf: "Menu tidak ditemukan",
   srv_addon_invalid: "Add-on tidak valid",
+  srv_opt_na: "Pilihan tidak berlaku untuk {1}: {2}",
   srv_addon_na: "Add-on tidak berlaku untuk {1}",
   srv_addon_one: "Pilih satu opsi per grup add-on",
   srv_closed: "Online ordering sedang ditutup",

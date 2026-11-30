@@ -15,7 +15,7 @@
 @keyframes cSpin{to{transform:rotate(360deg)}}
 @keyframes cTick{0%{transform:scale(0)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes cBob{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,-62%)}}
-@media (max-width:767px){.fx-step-b{width:44px !important;height:44px !important}.fx-cart-row{flex-wrap:wrap}.fx-cart-ctl{flex-direction:row !important;align-items:center !important;justify-content:space-between;width:100%}}.fx-logo{box-sizing:border-box;width:80px;height:32px;padding:4px 6px;border-radius:8px;background:#fff;border:1px solid rgba(13,13,13,.08);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}.fx-logo img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.fx-conf button{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}.fx-conf button[disabled]{opacity:.6;cursor:default}@media (hover:hover){.fx-conf-edit:hover{background:#0d0d0d !important;color:#fff !important}}@keyframes confUp{from{transform:translateY(100%)}to{transform:none}}@media (max-width:767px){.fx-conf-bg{align-items:flex-end !important;padding:0 !important}.fx-conf{max-width:none !important;max-height:92vh !important;border-radius:24px 24px 0 0 !important;animation:confUp .28s cubic-bezier(.2,.8,.2,1)}.fx-conf-btns{flex-direction:column-reverse}.fx-conf-btns button{flex:none !important;width:100%}}@media (max-width:760px){.fx-co-lang{margin-left:auto}.fx-co-lang~.fx-co-home{margin-left:0 !important}}</style>
+@media (max-width:767px){.fx-step-b{width:44px !important;height:44px !important}.fx-cart-row{flex-wrap:wrap}.fx-cart-ctl{flex-direction:row !important;align-items:center !important;justify-content:space-between;width:100%}}.fx-paylogo{box-sizing:border-box;width:80px;height:32px;padding:4px 6px;border-radius:8px;background:#fff;border:1px solid rgba(13,13,13,.08);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}.fx-paylogo img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.fx-conf button{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}.fx-conf button[disabled]{opacity:.6;cursor:default}@media (hover:hover){.fx-conf-edit:hover{background:#0d0d0d !important;color:#fff !important}}@keyframes confUp{from{transform:translateY(100%)}to{transform:none}}@media (max-width:767px){.fx-conf-bg{align-items:flex-end !important;padding:0 !important}.fx-conf{max-width:none !important;max-height:92vh !important;border-radius:24px 24px 0 0 !important;animation:confUp .28s cubic-bezier(.2,.8,.2,1)}.fx-conf-btns{flex-direction:column-reverse}.fx-conf-btns button{flex:none !important;width:100%}}@media (max-width:760px){.fx-co-lang{margin-left:auto}.fx-co-lang~.fx-co-home{margin-left:0 !important}}</style>
 </helmet>
 <div data-screen-label="Order page" style="position:fixed;inset:0;z-index:80;overflow:auto;background:radial-gradient(900px 600px at 90% 0%, rgba(227,10,46,.10), transparent 60%), #f4f4f2;font-family:Manrope,sans-serif;color:#0d0d0d;animation:cIn .35s cubic-bezier(.2,.8,.2,1) backwards">
   <div style="position:sticky;top:0;z-index:5;background:rgba(244,244,242,.82);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);border-bottom:1px solid rgba(13,13,13,.06)">
@@ -230,7 +230,9 @@
                 <div style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#e30a2e">{{ r.cat }}</div>
                 <div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;font-size:19px;line-height:1.05">{{ r.name }}</div>
                 <sc-if value="{{ r.opt }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#5a5a5a">{{ r.opt }}</div></sc-if>
+                <sc-if value="{{ r.note }}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#5a5a5a;font-style:italic;overflow-wrap:anywhere">{{ r.note }}</div></sc-if>
                 <div style="font-family:'JetBrains Mono',monospace;font-size:12px;color:#5a5a5a">{{ r.unitFmt }}</div>
+                <sc-if value="{{ r.edit }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.custom }}" aria-label="{{ r.customAria }}" style="all:unset;cursor:pointer;align-self:flex-start;box-sizing:border-box;min-height:36px;margin-top:4px;padding:6px 14px;border-radius:999px;border:1px solid rgba(13,13,13,.18);background:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:#0d0d0d" style-hover="border-color:#0d0d0d">✎ {{ r.customLabel }}</button></sc-if>
               </div>
               <div class="fx-cart-ctl" style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0">
                 <div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600">{{ r.subFmt }}</div>
@@ -286,7 +288,7 @@
             <span style="flex:1;min-width:0"><span style="display:block;font-weight:600">{{ p.label }}</span><span style="display:block;font-size:12px;color:#5a5a5a">{{ p.desc }}</span></span>
             <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:52%">
               <sc-for list="{{ p.logos }}" as="lg" hint-placeholder-count="2">
-                <span class="fx-logo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span>
+                <span class="fx-paylogo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span>
               </sc-for>
             </span>
             <span style="{{ p.ring }}"></span>
@@ -304,7 +306,7 @@
             <div><div style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#5a5a5a">{{ t.co_order_number }}</div><div style="font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:600">{{ payOrderNo }}</div></div>
             <span role="status" style="{{ payBadgeStyle }}">{{ payBadge }}</span>
           </div>
-          <sc-if value="{{ hasPayLogos }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><sc-for list="{{ payLogos }}" as="lg" hint-placeholder-count="1"><span class="fx-logo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span></sc-for><span style="font-size:13px;color:#5a5a5a">{{ payMethodLabel }}</span></div></sc-if>
+          <sc-if value="{{ hasPayLogos }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><sc-for list="{{ payLogos }}" as="lg" hint-placeholder-count="1"><span class="fx-paylogo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span></sc-for><span style="font-size:13px;color:#5a5a5a">{{ payMethodLabel }}</span></div></sc-if>
           <sc-for list="{{ payItems }}" as="l" hint-placeholder-count="2">
             <div style="display:flex;justify-content:space-between;gap:12px;font-size:14px"><span>{{ l.label }}</span><span style="font-family:'JetBrains Mono',monospace;white-space:nowrap">{{ l.value }}</span></div>
           </sc-for>
@@ -521,7 +523,7 @@
           <sc-if value="{{ confHasVoucher }}" hint-placeholder-val="{{ false }}"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:16px;background:#e9f9ef;border:1px solid #bfe8cf"><span style="font-size:14px"><span style="display:block;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#128c4a">{{ t.co_voucher }}</span>{{ confVoucher }}</span><span style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;color:#128c4a;white-space:nowrap">{{ confVoucherCut }}</span></div></sc-if>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:#fff;border:1px solid rgba(13,13,13,.08)">
             <span style="width:100%;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#5a5a5a">{{ t.co_payment_method }}</span>
-            <sc-for list="{{ confLogos }}" as="lg" hint-placeholder-count="1"><span class="fx-logo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span></sc-for>
+            <sc-for list="{{ confLogos }}" as="lg" hint-placeholder-count="1"><span class="fx-paylogo"><img src="{{ lg.src }}" alt="{{ lg.alt }}" decoding="async"></span></sc-for>
             <span style="font-weight:700;font-size:14px">{{ confMethod }}</span>
           </div>
         </div>
@@ -542,10 +544,20 @@
 <script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:600,&quot;height&quot;:800},&quot;items&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;{id:string,name:string,price:number,qty:number}[]&quot;},&quot;menu&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;{id:string,name:string,cat:string,price:number,src:string}[]&quot;},&quot;startMode&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;string&quot;},&quot;startSub&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;string&quot;},&quot;waNumber&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;string&quot;},&quot;onClose&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;() =&gt; void&quot;},&quot;onPaid&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;(order) =&gt; void&quot;}}">
 const rp = n => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const API = () => window.CafeApi;
-const defaultOpts = m => (m.addons || []).map(g => { const d = (g.options || []).find(o => o.default) || null; return d ? d.id : null; }).filter(Boolean);
-const lineKey = (id, opts) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '');
+// Customize options (spec 2026-11-30 opsi customize per produk). m.addons = groups { group, options [{ id, label, price,
+// default }], show_if: { group, label } | null, optional }. One option per group; a group with show_if only counts while its
+// condition holds (Ice Level only when Temperature = Iced); an optional group (Extra Shot) has no default.
+const grpOn = (m, g, opts) => { if (!g.show_if) return true; const c = (m.addons || []).find(x => x.group === g.show_if.group); if (!c) return false; const o = (c.options || []).find(x => (opts || []).includes(x.id)) || (c.options || []).find(x => x.default); return !!o && o.label === g.show_if.label; };
+// Valid, complete selection: unknown ids dropped, missing single-choice groups get their default, hidden groups emptied.
+const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const o = (g.options || []).find(x => want.includes(x.id)) || (g.options || []).find(x => x.default); if (o) out.push(o.id); });
+  return out.filter(id => { const g = (m.addons || []).find(x => (x.options || []).some(o => o.id === id)); return g && grpOn(m, g, out); }).sort(); };
+const defaultOpts = m => normOpts(m, []);
+const lineKey = (id, opts, note) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '') + (note ? '~n:' + String(note).trim().toLowerCase() : '');
 const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => (opts || []).includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
-const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !o.default ? o.label : null; }).filter(Boolean).join(' · ');
+// "Iced · Less ice · Oat Milk (+Rp13.200)" — defaults left out (Temperature always shown when there is a choice).
+const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature') ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
+// What goes to the server: only real choices (a default is what the barista makes anyway), Temperature always.
+const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature' || !m.pos_options) ? o.id : null; }).filter(Boolean);
 const SESSION_ID = { 'Morning 08–12': 'morning', 'Afternoon 13–17': 'afternoon', 'Evening 18–22': 'evening' };
 const SESSIONS = ['Morning 08–12', 'Afternoon 13–17', 'Evening 18–22'];
 const EVENTS = ['Birthday', 'Meeting', 'Community', 'Workshop'];
@@ -580,7 +592,7 @@ const logoSrc = k => LOGO_SRC[k] || ('logos/' + k + '.svg');
 // centred both ways, contained (aspect ratio kept, never stretched), same padding, original brand colours.
 const LOGO_BOX = { boxSizing: 'border-box', width: 80, height: 32, padding: '4px 6px', borderRadius: 8, background: '#fff', border: '1px solid rgba(13,13,13,.08)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' };
 const LOGO_IMG = { display: 'block', maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' };
-const logoEl = (src, alt, key) => React.createElement('span', { key: key || alt, className: 'fx-logo', style: LOGO_BOX }, React.createElement('img', { src, alt, style: LOGO_IMG, decoding: 'async' }));
+const logoEl = (src, alt, key) => React.createElement('span', { key: key || alt, className: 'fx-paylogo', style: LOGO_BOX }, React.createElement('img', { src, alt, style: LOGO_IMG, decoding: 'async' }));
 const QR_SECONDS = 900; // fallback only; the real window is the Xendit QR's expires_at
 const okName = v => v.trim().length >= 2;
 const okEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
@@ -674,7 +686,7 @@ class Component extends DCLogic {
   dateTime(iso) { return API().dateTime(iso, this.viewLang()); }
   dayLabel(ymd) { return API().dayLabel(ymd, this.viewLang()); }
   methodLabel(m) { return API().methodLabel(m, this.viewLang()); }
-  optionsText(opts) { return opts ? Object.keys(opts).map(k => (k === 'Note' ? this.tx('co_note_opt', { note: opts[k] }) : opts[k])).join(' · ') : ''; }
+  optionsText(opts) { return opts ? Object.keys(opts).map(k => (k === 'Note' ? this.tx('co_note_opt', { note: opts[k] }) : I18N.addon(String(opts[k]), this.viewLang()))).join(' · ') : ''; }
   removePromo() { clearTimeout(this._pv); this.setState({ promo: '', promoInfo: null }); }
   // ---------- payment page: resume after a reload, refresh status, download QR ----------
   setPayUrl(code) { try { history.replaceState(history.state, '', location.pathname + location.search + (code ? '#order/' + code : '#order')); } catch (e) {} }
@@ -701,11 +713,20 @@ class Component extends DCLogic {
       if (o.payment_status === 'paid') this.paidNow(o);
     }).catch(e => this.setState({ checking: false, lastCheck: Date.now(), err: msgOf(e, 'co_err_check_pay') }));
   }
-  // Paid: show PAYMENT RECEIVED, empty the cart (everywhere), forget the open payment, clean the URL.
+  // Paid: empty the cart (everywhere), forget the open payment and go straight to the order status page
+  // (#order/{CODE}, drawn by the page: onOrderPaid closes FULL MENU / cart / this checkout and replaces the URL, so
+  // Back never returns to the payment / QR screen). Without onOrderPaid: the old PAYMENT RECEIVED screen here.
   paidNow(o) {
     clearInterval(this._qi); clearTimeout(this._3t);
     if (!this._clearedFor || this._clearedFor !== this.state.code) { this._clearedFor = this.state.code; API().cartSet({}); }
-    API().payOpenClear(this.state.code); this.setPayUrl(null);
+    API().payOpenClear(this.state.code);
+    if (this.props.onOrderPaid && this.state.mode !== 'venue' && this.state.code) {
+      if (this._handedOff) return; this._handedOff = true;
+      this.stopLive(); this._closing = true;  // the page unmounts us; our popstate handler must not run finish()
+      this.props.onOrderPaid({ code: this.state.code, token: this.state.token });
+      return;
+    }
+    this.setPayUrl(null);
     this.setState({ step: 'done', live: o || this.state.live });
   }
   // Expired / cancelled order: same order still open → a new QR / VA on it; otherwise back to the cart (still there)
@@ -751,10 +772,13 @@ class Component extends DCLogic {
   dayText() { const d = new Date(); d.setDate(d.getDate() + (this.state.dayI || 0)); return this.fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }); }
   menu() { return this.props.menu || []; }
   item(id) { return this.menu().find(x => x.id === id) || null; }
-  cartLines() { return Object.entries(this.state.cart).filter(([, l]) => l && l.qty > 0 && this.item(l.id)).map(([key, l]) => { const m = this.item(l.id); return { key, id: l.id, opts: l.opts || [], qty: l.qty, name: m.name, cat: m.cat || '', src: m.src || '', available: m.available !== false, optLabel: optsLabel(m, l.opts), price: m.price + optsPrice(m, l.opts), base: (m.base != null ? m.base : m.price) + optsPrice(m, l.opts) }; }); }
+  cartLines() { return Object.entries(this.state.cart).filter(([, l]) => l && l.qty > 0 && this.item(l.id)).map(([key, l]) => { const m = this.item(l.id); return { key, id: l.id, opts: l.opts || [], qty: l.qty, name: m.name, cat: m.cat || '', src: m.src || '', available: m.available !== false, optLabel: optsLabel(m, l.opts), note: l.note || '', send: sendOpts(m, l.opts), canCustom: !!((m.addons || []).length), price: m.price + optsPrice(m, l.opts), base: (m.base != null ? m.base : m.price) + optsPrice(m, l.opts) }; }); }
   qtyOf(id) { return this.cartLines().filter(l => l.id === id).reduce((a, l) => a + l.qty, 0); }
   incItem(m) { if (!m.available) return; const o = defaultOpts(m), k = lineKey(m.id, o), c = this.state.cart; this.setCart({ ...c, [k]: { id: m.id, opts: o, qty: ((c[k] || {}).qty || 0) + 1 } }); }
   decItem(m) { const lines = this.cartLines().filter(l => l.id === m.id); const d = lines.find(l => l.key === lineKey(m.id, defaultOpts(m))) || lines[lines.length - 1]; if (!d) return; const c = this.state.cart; this.setCart({ ...c, [d.key]: { ...c[d.key], qty: c[d.key].qty - 1 } }); }
+  // "Customize" / "Add note" on a cart line: the page's add-on sheet opens over the checkout with this line filled in;
+  // Save rewrites the line in the shared cart (the 'cart' event brings it back here, and the voucher is checked again).
+  customize(key) { try { window.dispatchEvent(new CustomEvent('cafe:customize', { detail: { key } })); } catch (e) {} }
   loadAvail(dayI) { const date = API().ymd(dayI); API().slotAvailability(date).then(list => this.setState(s => ({ avail: { ...s.avail, [date]: list || [] } }))).catch(() => {}); }
   remaining(slot) { const list = this.state.avail[API().ymd(this.state.dayI)]; if (!list) return null; const r = list.find(x => x.slot === slot); return r ? r.remaining : 0; }
   dealLines() { return DEALS.filter(d => this.state.deals[d.id] > 0).map(d => ({ ...d, qty: this.state.deals[d.id] })); }
@@ -802,7 +826,7 @@ class Component extends DCLogic {
     const s = this.state, code = (s.promo || '').trim();
     if (!code) { this.setState({ promoInfo: null }); return; }
     if (s.promoBusy) return;
-    const items = this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts }));
+    const items = this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send }));
     const method = s.mode === 'grab' ? s.grabPay : null;
     this.setState({ promoBusy: true });
     API().checkVoucher(code, items, method, s.phone, s.email)
@@ -1023,7 +1047,7 @@ class Component extends DCLogic {
   payload() {
     const s = this.state, type = s.mode === 'grab' ? (GRAB_ONLINE ? 'pickup' : 'grab') : s.fulfil === 'delivery' ? 'delivery' : 'pickup';
     const p = { order_type: type, customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, ''), customer_email: s.email.trim(), notes: '',
-      items: this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts, note: '' })) };
+      items: this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send, note: l.note || '' })) };
     if (type !== 'grab') p.payment_method = s.pay;             // online methods (pickup/delivery, Grab & Go online)
     else if (s.grabPay) p.payment_method = s.grabPay;          // Grab & Go: planned OFFLINE method (code from master data)
     if (type === 'delivery') { p.delivery_address = s.address.trim(); p.driver_note = s.note.trim(); }
@@ -1123,7 +1147,7 @@ class Component extends DCLogic {
     this.setState({ busy: true, err: '' });
     API().createVenue({ event_date: s.date, event_type: s.event.toLowerCase(), guests: s.guests, package: s.refresh ? 'with_refreshments' : 'venue_only',
       start_time: s.vStart, end_time: s.vEnd, serve_time: s.refresh ? s.vServe : null,
-      items: s.refresh ? this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts })) : [],
+      items: s.refresh ? this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send, note: l.note || '' })) : [],
       customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, '') })
       .then(res => {
         this.setState({ busy: false, code: res.code, token: res.access_token, created: { est_price: res.est_price }, step: 'done' }, () => {
@@ -1222,7 +1246,8 @@ class Component extends DCLogic {
       // ---- YOUR CART ----
       backToMenu: () => this.leave(true), canMenu: g && !s.code && !!this.props.onMenu && s.step === 'pay',
       cartEmpty: s.step === 'pay' && g && !s.code && !this.cartLines().length, cartHas: !(s.step === 'pay' && g && !s.code && !this.cartLines().length),
-      cartRows: this.cartLines().map(l => ({ name: l.name, cat: l.cat ? I18N.cat(l.cat, L) : '', opt: l.optLabel, unitFmt: x('co_per_item', { price: rp(l.price) }), qty: l.qty, subFmt: rp(l.price * l.qty),
+      cartRows: this.cartLines().map(l => ({ name: l.name, cat: l.cat ? I18N.cat(l.cat, L) : '', opt: l.optLabel, note: l.note ? x('co_note_line', { note: l.note }) : '',
+        custom: () => this.customize(l.key), customLabel: x(l.canCustom ? 'co_customize' : 'co_add_note'), customAria: x('co_aria_customize', { name: l.name }), unitFmt: x('co_per_item', { price: rp(l.price) }), qty: l.qty, subFmt: rp(l.price * l.qty),
         edit: !s.code, inc: () => this.lineInc(l.key), dec: () => this.lineDec(l.key), del: () => this.lineDel(l.key),
         decLabel: x('co_aria_dec', { name: l.name }), incLabel: x('co_aria_inc', { name: l.name }), delLabel: x('co_aria_del', { name: l.name }),
         thumb: { width: 64, height: 64, flexShrink: 0, borderRadius: 14, backgroundColor: '#eceae5', backgroundImage: l.src ? 'url("' + l.src + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' } })),
@@ -1263,7 +1288,7 @@ class Component extends DCLogic {
       selfShow, selfTitle: x('co_self_title'), selfBody: x('co_self_body'),
       // ---- CONFIRM YOUR ORDER modal ----
       confOpen: !!s.confirmOpen && s.step === 'pay' && !s.code,
-      confItems: this.cartLines().map(l => ({ name: l.name, opt: l.optLabel, qty: '× ' + l.qty, subFmt: rp(l.price * l.qty) })),
+      confItems: this.cartLines().map(l => ({ name: l.name, opt: [l.optLabel, l.note ? x('co_note_line', { note: l.note }) : ''].filter(Boolean).join(' · '), qty: '× ' + l.qty, subFmt: rp(l.price * l.qty) })),
       confHasVoucher: !!(s.promoInfo && s.promoInfo.ok), confVoucher: s.promoInfo && s.promoInfo.ok ? (s.promoInfo.name || s.promoInfo.code) + ' (' + s.promoInfo.code + ')' : '',
       confVoucherCut: s.promoInfo && s.promoInfo.ok ? '−' + rp(s.promoInfo.discount) : '',
       confMethod: s.pay ? mLabel(method) + (s.pay === 'va' ? ' · ' + (s.vaBank || 'BCA') : s.pay === 'ewallet' ? ' · ' + (s.ewChoice === 'ovo' ? 'OVO' : 'QRIS (ShopeePay, GoPay, DANA…)') : '') : '',
@@ -1305,7 +1330,7 @@ class Component extends DCLogic {
         thumb: { display: 'block', aspectRatio: '1', backgroundColor: '#eceae5', backgroundImage: 'url("' + m.src + '")', backgroundSize: 'cover', backgroundPosition: 'center' } }; }); return { cat: I18N.cat(c, L), count: x(items.length === 1 ? 'co_n_item' : 'co_n_items', { n: items.length }), items }; }),
       menuRows: this.menu().filter(m => s.cat === 'All' || m.cat === s.cat).map(m => { const q = this.qtyOf(m.id); return { name: m.name, priceFmt: rp(m.price), qty: q, none: !q, some: q > 0, inc: () => this.incItem(m), dec: () => this.decItem(m),
         thumb: { width: 56, height: 56, flexShrink: 0, borderRadius: 14, backgroundColor: '#eceae5', backgroundImage: 'url("' + m.src + '")', backgroundSize: 'cover', backgroundPosition: 'center' } }; }),
-      orderLines: this.cartLines().map(i => ({ label: i.qty + '× ' + i.name + (i.optLabel ? ' (' + i.optLabel + ')' : ''), value: rp(i.price * i.qty) })), editOrder: () => this.setState({ step: 'menu' }),
+      orderLines: this.cartLines().map(i => ({ label: i.qty + '× ' + i.name + (i.optLabel || i.note ? ' (' + [i.optLabel, i.note].filter(Boolean).join(' · ') + ')' : ''), value: rp(i.price * i.qty) })), editOrder: () => this.setState({ step: 'menu' }),
       fulfils: [['pickup', x('co_ful_pickup'), x('co_ful_pickup_d')], ['delivery', x('co_ful_deliv'), x('co_ful_deliv_d')]].map(([id, label, desc]) => ({ label, desc, pick: () => this.setState({ fulfil: id }), style: card(s.fulfil === id) })),
       isPickup: s.fulfil === 'pickup', isDeliv: delivery,
       name: s.name, setName: e => this.setState({ name: e.target.value }),

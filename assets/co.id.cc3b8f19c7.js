@@ -63,7 +63,7 @@ I18N.add('id', {
   co_pn_waiting: "Halaman ini update otomatis begitu pembayaranmu diterima.",
   co_last_checked: "Terakhir dicek {time}", co_checking_auto: "Dicek otomatis",
   co_wait_title: "Menunggu pembayaranmu", co_wait_failed: "Silakan buat order baru atau hubungi cafe.",
-  co_wait_sub: "Mengecek pembayaranmu. Halaman ini update otomatis. Boleh kamu tutup; ordermu tetap ada di Riwayat Pembelian · {code}",
+  co_wait_sub: "Mengecek pembayaranmu. Halaman ini update otomatis. Boleh kamu tutup; ordermu tetap ada di Pesanan Saya · {code}",
   co_wa_nudge: "Halo 20FIT Cafe, saya sudah bayar order {code}{amount}. Boleh tolong dikonfirmasi pembayarannya? Terima kasih!",
   // ---- confirm modal ----
   co_conf_origin_grab: "Grab n Go (ambil di counter)",
@@ -97,7 +97,7 @@ I18N.add('id', {
   co_wa_v_event: "Acara: {v}", co_wa_v_guests: "Tamu: {n} orang", co_wa_v_package: "Paket: {v}", co_wa_v_serve: "Jam penyajian: {v}",
   co_wa_v_refresh: "Refreshment:", co_wa_v_subtotal: "Subtotal: {v}", co_wa_v_ref: "Ref: {v}",
   // ---- rating ----
-  co_rate_food: "Makanan & minuman", co_rate_later: "Kamu juga bisa memberi nilai nanti dari Riwayat Pembelian.", co_rate_saved: "Terima kasih, nilaimu sudah tersimpan.",
+  co_rate_food: "Makanan & minuman", co_rate_later: "Kamu juga bisa memberi nilai nanti dari Pesanan Saya.", co_rate_saved: "Terima kasih, nilaimu sudah tersimpan.",
   // ---- errors ----
   co_err_generic: "Ada yang salah, silakan coba lagi", co_err_offline: "Tidak ada koneksi, silakan coba lagi",
   co_err_load_order: "Ordermu tidak bisa dimuat", co_err_check_pay: "Pembayaran tidak bisa dicek", co_err_start_pay: "Pembayaran tidak bisa dimulai",
@@ -110,4 +110,8 @@ I18N.add('id', {
   co_err_3ds_timeout: "Kami belum menerima hasil verifikasi dari bank kamu. Silakan coba lagi.",
   co_err_3ds_unfinished: "Verifikasi kartu belum selesai. Silakan coba lagi.",
   co_err_card_failed: "Pembayaran kartu gagal",
+  co_customize: "Ubah pilihan",
+  co_add_note: "Tambah catatan",
+  co_aria_customize: "Ubah pilihan {name}",
+  co_note_line: "Catatan: {note}",
 });

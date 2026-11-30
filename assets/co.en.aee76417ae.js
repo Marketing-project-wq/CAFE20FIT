@@ -64,7 +64,7 @@ I18N.add('en', {
   co_pn_waiting: "This page updates automatically once your payment is received.",
   co_last_checked: "Last checked {time}", co_checking_auto: "Checking automatically",
   co_wait_title: "Waiting for your payment", co_wait_failed: "Please start a new order or contact the cafe.",
-  co_wait_sub: "Checking your payment. This page updates automatically. You can close it; your order stays in Purchase History · {code}",
+  co_wait_sub: "Checking your payment. This page updates automatically. You can close it; your order stays in My Orders · {code}",
   co_wa_nudge: "Hi 20FIT Cafe, I have paid for order {code}{amount}. Could you please confirm my payment? Thank you!",
   // ---- confirm modal ----
   co_conf_origin_grab: "Grab n Go (pick up at the counter)",
@@ -98,7 +98,7 @@ I18N.add('en', {
   co_wa_v_event: "Event: {v}", co_wa_v_guests: "Guests: {n} people", co_wa_v_package: "Package: {v}", co_wa_v_serve: "Serving time: {v}",
   co_wa_v_refresh: "Refreshments:", co_wa_v_subtotal: "Subtotal: {v}", co_wa_v_ref: "Ref: {v}",
   // ---- rating ----
-  co_rate_food: "Food & drinks", co_rate_later: "You can also rate later from Purchase History.", co_rate_saved: "Thanks, your rating is saved.",
+  co_rate_food: "Food & drinks", co_rate_later: "You can also rate later from My Orders.", co_rate_saved: "Thanks, your rating is saved.",
   // ---- errors ----
   co_err_generic: "Something went wrong, please try again", co_err_offline: "No connection, please try again",
   co_err_load_order: "Could not load your order", co_err_check_pay: "Could not check the payment", co_err_start_pay: "Could not start the payment",
@@ -111,4 +111,8 @@ I18N.add('en', {
   co_err_3ds_timeout: "We didn't get a verification result from your bank. Please try again.",
   co_err_3ds_unfinished: "Card verification did not finish. Please try again.",
   co_err_card_failed: "Card payment failed",
+  co_customize: "Customize",
+  co_add_note: "Add note",
+  co_aria_customize: "Customize {name}",
+  co_note_line: "Note: {note}",
 });

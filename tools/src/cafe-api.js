@@ -46,6 +46,7 @@
     [/^Menu tidak tersedia$/, "srv_item_na"],
     [/^Menu tidak ditemukan$/, "srv_item_nf"],
     [/^Add-on tidak valid$/, "srv_addon_invalid"],
+    [/^Pilihan tidak berlaku untuk (.+): (.+)$/, "srv_opt_na"],
     [/^Add-on tidak berlaku untuk (.+)$/, "srv_addon_na"],
     [/^Pilih satu opsi per grup add-on$/, "srv_addon_one"],
     [/^Online ordering sedang ditutup$/, "srv_closed"],
@@ -119,12 +120,27 @@
   // One-time migration: the old simulated history is not on the server, so drop it.
   try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
 
-  function getRefs() { var r = lsGet(REFS_KEY, []); return Array.isArray(r) ? r.filter(function (x) { return x && x.code && x.token; }) : []; }
+  // Order keys on this phone: [{ code, token, kind, created_at, lang }]. Several orders at once; a ref older than
+  // REF_DAYS (by created_at = when it was saved here) is dropped from localStorage the next time the list is read.
+  var REF_DAYS = 30;
+  function getRefs() {
+    var r = lsGet(REFS_KEY, []); if (!Array.isArray(r)) return [];
+    var cut = Date.now() - REF_DAYS * 864e5;
+    var keep = r.filter(function (x) { if (!x || !x.code || !x.token) return false; var t = Date.parse(x.created_at || ''); return !(t && t < cut); });
+    if (keep.length !== r.length) lsSet(REFS_KEY, keep);
+    return keep;
+  }
   function addRef(ref) {
-    var refs = getRefs().filter(function (x) { return x.code !== ref.code; });
-    var old = getRefs().find(function (x) { return x.code === ref.code; }) || {};
-    // lang = the website language the order was made in (status screens of that order use it; EN | ID)
-    refs.push({ code: ref.code, token: ref.token, kind: ref.kind || 'order', created_at: ref.created_at || new Date().toISOString(), lang: ref.lang || old.lang || L() });
+    var all = getRefs(), old = all.find(function (x) { return x.code === ref.code; }) || {};
+    var refs = all.filter(function (x) { return x.code !== ref.code; });
+    // lang = the website language the order was made in (status screens of that order use it; EN | ID).
+    // Fields already stored for this code are kept (a new token / kind / lang only replaces its own field).
+    var next = {}; for (var k in old) next[k] = old[k];
+    next.code = ref.code; next.token = ref.token || old.token;
+    next.kind = ref.kind || old.kind || 'order';
+    next.created_at = old.created_at || ref.created_at || new Date().toISOString();
+    next.lang = ref.lang || old.lang || L();
+    refs.push(next);
     lsSet(REFS_KEY, refs); emit('refs', refs); return refs;
   }
   // Website language (tools/src/i18n.js); the language an order was made in (server field, else this phone's ref).
@@ -142,13 +158,13 @@
   function hasUnseen(list) { var seen = getSeen(); return (list || []).some(function (o) { return o.is_open && seen[o.code] && o.updated_at > seen[o.code]; }); }
 
   // ---------- cart (one cart for the whole site, kept across reloads) ----------
-  // { [lineKey]: { id, opts: [addon option ids], qty } } in localStorage 20fit-cart. Every screen (menu cards, story,
+  // { [lineKey]: { id, opts: [addon option ids], qty, note? } } in localStorage 20fit-cart (note: per-item note, max 100). Every screen (menu cards, story,
   // product pop-up, checkout) writes through cartSet and listens to the 'cart' event, so they always agree.
   var CART_KEY = '20fit-cart';
   var PAYOPEN_KEY = '20fit-pay-open';
   function cleanCart(c) {
     var out = {};
-    Object.keys(c || {}).forEach(function (k) { var l = c[k]; var q = Math.round(Number(l && l.qty) || 0); if (l && l.id && q > 0) out[k] = { id: l.id, opts: Array.isArray(l.opts) ? l.opts : [], qty: Math.min(99, q) }; });
+    Object.keys(c || {}).forEach(function (k) { var l = c[k]; var q = Math.round(Number(l && l.qty) || 0); if (l && l.id && q > 0) { out[k] = { id: l.id, opts: Array.isArray(l.opts) ? l.opts : [], qty: Math.min(99, q) }; var n = String(l.note || '').trim().slice(0, 100); if (n) out[k].note = n; } });
     return out;
   }
   function cartGet() { var c = lsGet(CART_KEY, {}); return c && typeof c === 'object' && !Array.isArray(c) ? cleanCart(c) : {}; }
@@ -186,12 +202,26 @@
 
   // ---------- cached public data ----------
   var menuP = null, configP = null;
-  // Menu + the EN / ID product descriptions from the POS (cafe_get_web_menu_text; older backend without it → none).
+  // Menu + the EN / ID product descriptions from the POS (cafe_get_web_menu_text; older backend without it → none)
+  // + the customize options of each product from the POS (cafe_get_web_menu_options, spec 2026-11-30 opsi customize per
+  // produk): a product the POS manages gets ONLY its own groups ([] = note only), each { group, options, show_if }
+  // (Ice Level only when Temperature = Iced). Older backend / product not managed yet → the add-on groups of the menu.
   function getMenu(force) {
-    if (!menuP || force) menuP = Promise.all([rpc('cafe_get_web_menu'), rpc('cafe_get_web_menu_text').catch(function () { return []; })]).then(function (r) {
-      var res = r[0] || {}, text = {};
+    if (!menuP || force) menuP = Promise.all([rpc('cafe_get_web_menu'), rpc('cafe_get_web_menu_text').catch(function () { return []; }), rpc('cafe_get_web_menu_options').catch(function () { return []; })]).then(function (r) {
+      var res = r[0] || {}, text = {}, opts = {};
       (Array.isArray(r[1]) ? r[1] : []).forEach(function (x) { if (x && x.id) text[x.id] = x; });
-      (res.items || []).forEach(function (it) { var d = text[it.id]; if (d) { it.description_en = d.description_en || null; it.description_id = d.description_id || null; } });
+      (Array.isArray(r[2]) ? r[2] : []).forEach(function (x) { if (x && x.id && Array.isArray(x.groups)) opts[x.id] = x.groups; });
+      (res.items || []).forEach(function (it) {
+        var d = text[it.id]; if (d) { it.description_en = d.description_en || null; it.description_id = d.description_id || null; }
+        var g = opts[it.id];
+        if (g) {
+          it.pos_options = true;
+          it.addons = g.filter(function (x) { return x && Array.isArray(x.options) && x.options.length; }).map(function (x) {
+            return { group: x.group, show_if: x.show_if && x.show_if.group ? x.show_if : null, optional: !x['default'],
+              options: x.options.map(function (o) { return { id: o.id, label: o.label, price: Number(o.price) || 0, 'default': !!x['default'] && o.label === x['default'] }; }) };
+          });
+        }
+      });
       return res;
     }).catch(function (e) { menuP = null; throw e; });
     return menuP;
@@ -251,9 +281,60 @@
   function cancelMyOrder(code, token) { return rpc('cafe_cancel_my_order', { p_code: code, p_token: token || tokenFor(code) }); }
 
   // Realtime per order: channel cafe-order:<token>, event order_update. Returns an unsubscribe function.
+  // One channel per token, shared by every listener (Purchase History, active-order bar, order status page): the
+  // channel is removed only when its last listener unsubscribes.
+  var chans = {};
   function watch(token, fn) {
-    var ch = sb().channel('cafe-order:' + token).on('broadcast', { event: 'order_update' }, function (msg) { fn(msg && msg.payload); }).subscribe();
-    return function () { try { sb().removeChannel(ch); } catch (e) {} };
+    if (!token) return function () {};
+    var c = chans[token];
+    if (!c) {
+      c = chans[token] = { fns: [] };
+      c.ch = sb().channel('cafe-order:' + token).on('broadcast', { event: 'order_update' }, function (msg) {
+        (c.fns || []).slice().forEach(function (f) { try { f(msg && msg.payload); } catch (e) { console.error(e); } });
+      }).subscribe();
+    }
+    c.fns.push(fn);
+    var done = false;
+    return function () {
+      if (done) return; done = true;
+      c.fns = c.fns.filter(function (f) { return f !== fn; });
+      if (!c.fns.length && chans[token] === c) { delete chans[token]; try { sb().removeChannel(c.ch); } catch (e) {} }
+    };
+  }
+  // Order + its queue info (queue code #A23, table / grab origin, table label, closing time, orders ahead when the
+  // backend gives it) in one object, for the order status page and the active-order bar.
+  function getOrderFull(code, token) {
+    token = token || tokenFor(code);
+    return getOrder(code, token).then(function (o) {
+      if (!o || o.kind === 'venue') return o;
+      return queueInfo(code, token).then(function (q) { return mergeQueue(o, q); }).catch(function () { return o; });
+    });
+  }
+  function mergeQueue(o, q) {
+    if (!o || !q || !q.ok) return o;
+    var r = {}; for (var k in o) r[k] = o[k];
+    ['order_origin', 'queue_code', 'table_label', 'queued_at', 'close_time', 'claimable'].forEach(function (k) { if (q[k] !== undefined) r[k] = q[k]; });
+    // optional, only when the backend sends it: orders before this one in the barista queue / minutes estimate
+    var ahead = q.orders_ahead != null ? q.orders_ahead : q.queue_ahead != null ? q.queue_ahead : q.ahead;
+    if (ahead != null && !isNaN(Number(ahead))) r.orders_ahead = Number(ahead);
+    var eta = q.eta_minutes != null ? q.eta_minutes : q.estimate_minutes;
+    if (eta != null && !isNaN(Number(eta))) r.eta_minutes = Number(eta);
+    return r;
+  }
+  // Current (in progress) vs past order, one rule for History tabs, the active-order bar and the status page.
+  var CURRENT = ['received', 'waiting_claim', 'accepted', 'preparing', 'ready'];
+  function isCurrent(o) {
+    if (!o) return false;
+    if (o.kind === 'venue') return o.is_open !== false;
+    var s = o.status;
+    if (s === 'pending_payment') {
+      if (o.payment_status === 'expired' || o.payment_status === 'failed') return false;
+      // an unpaid order the buyer walked away from stops counting as current after an hour
+      return Date.now() - Date.parse(o.created_at || 0) < 36e5;
+    }
+    if (CURRENT.indexOf(s) >= 0) return true;
+    if (['completed', 'cancelled', 'unclaimed', 'expired', 'failed', 'no_show', 'rejected', 'cancelled_by_user', 'cancelled_by_admin'].indexOf(s) >= 0) return false;
+    return o.is_open !== false;
   }
 
   // ---------- formatting ----------
@@ -263,7 +344,7 @@
   function dayLabel(ymd, lang) { if (!ymd) return ''; var d = new Date(ymd + 'T00:00:00+07:00'); return d.toLocaleDateString(locale(lang), { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }); }
   // YYYY-MM-DD of today + n days in Jakarta time
   function ymd(addDays) { var d = new Date(Date.now() + (addDays || 0) * 864e5); return d.toLocaleDateString('en-CA', { timeZone: TZ }); }
-  function optionsText(opts) { if (!opts) return ''; return Object.keys(opts).map(function (k) { return k === 'Note' ? tr('api_note', { text: opts[k] }) : opts[k]; }).join(' · '); }
+  function optionsText(opts) { if (!opts) return ''; return Object.keys(opts).map(function (k) { return k === 'Note' ? tr('api_note', { text: opts[k] }) : (window.I18N && I18N.addon ? I18N.addon(String(opts[k])) : opts[k]); }).join(' · '); }
 
   // ---------- status (one source for Done screen + Purchase History), in the order's language ----------
   function methodLabel(m, lang) { var k = 'api_m_' + m; var t = m ? tr(k, null, lang) : ''; return t === k ? cap(m) : t; }
@@ -362,6 +443,7 @@
     tableSessionGet: tableSessionGet, tableSessionSet: tableSessionSet, tableSessionClear: tableSessionClear, tableResolve: tableResolve, claimPointSet: claimPointSet, setOrigin: setOrigin, customerGet: customerGet, customerSet: customerSet,
     claimPoint: claimPoint, claimMine: claimMine, claimOrder: claimOrder, claimFind: claimFind, queueInfo: queueInfo,
     cartGet: cartGet, cartSet: cartSet, payOpenGet: payOpenGet, payOpenSet: payOpenSet, payOpenClear: payOpenClear,
+    getOrderFull: getOrderFull, mergeQueue: mergeQueue, isCurrent: isCurrent,
     createOrder: createOrder, pay: pay, card: card, payStatus: payStatus, createVenue: createVenue, addVenueRefreshment: addVenueRefreshment, getOrder: getOrder, getMyOrders: getMyOrders,
     findOrder: findOrder, arrived: arrived, rate: rate, slotAvailability: slotAvailability, checkPromo: checkPromo, checkVoucher: checkVoucher, cancelMyOrder: cancelMyOrder, watch: watch,
     rp: rp, time: time, dateTime: dateTime, dayLabel: dayLabel, ymd: ymd, optionsText: optionsText,
