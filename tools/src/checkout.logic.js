@@ -1,10 +1,20 @@
 
 const rp = n => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const API = () => window.CafeApi;
-const defaultOpts = m => (m.addons || []).map(g => { const d = (g.options || []).find(o => o.default) || null; return d ? d.id : null; }).filter(Boolean);
-const lineKey = (id, opts) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '');
+// Customize options (spec 2026-11-30 opsi customize per produk). m.addons = groups { group, options [{ id, label, price,
+// default }], show_if: { group, label } | null, optional }. One option per group; a group with show_if only counts while its
+// condition holds (Ice Level only when Temperature = Iced); an optional group (Extra Shot) has no default.
+const grpOn = (m, g, opts) => { if (!g.show_if) return true; const c = (m.addons || []).find(x => x.group === g.show_if.group); if (!c) return false; const o = (c.options || []).find(x => (opts || []).includes(x.id)) || (c.options || []).find(x => x.default); return !!o && o.label === g.show_if.label; };
+// Valid, complete selection: unknown ids dropped, missing single-choice groups get their default, hidden groups emptied.
+const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const o = (g.options || []).find(x => want.includes(x.id)) || (g.options || []).find(x => x.default); if (o) out.push(o.id); });
+  return out.filter(id => { const g = (m.addons || []).find(x => (x.options || []).some(o => o.id === id)); return g && grpOn(m, g, out); }).sort(); };
+const defaultOpts = m => normOpts(m, []);
+const lineKey = (id, opts, note) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '') + (note ? '~n:' + String(note).trim().toLowerCase() : '');
 const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => (opts || []).includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
-const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !o.default ? o.label : null; }).filter(Boolean).join(' · ');
+// "Iced · Less ice · Oat Milk (+Rp13.200)" — defaults left out (Temperature always shown when there is a choice).
+const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature') ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
+// What goes to the server: only real choices (a default is what the barista makes anyway), Temperature always.
+const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature' || !m.pos_options) ? o.id : null; }).filter(Boolean);
 const SESSION_ID = { 'Morning 08–12': 'morning', 'Afternoon 13–17': 'afternoon', 'Evening 18–22': 'evening' };
 const SESSIONS = ['Morning 08–12', 'Afternoon 13–17', 'Evening 18–22'];
 const EVENTS = ['Birthday', 'Meeting', 'Community', 'Workshop'];
@@ -39,7 +49,7 @@ const logoSrc = k => LOGO_SRC[k] || ('logos/' + k + '.svg');
 // centred both ways, contained (aspect ratio kept, never stretched), same padding, original brand colours.
 const LOGO_BOX = { boxSizing: 'border-box', width: 80, height: 32, padding: '4px 6px', borderRadius: 8, background: '#fff', border: '1px solid rgba(13,13,13,.08)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden' };
 const LOGO_IMG = { display: 'block', maxWidth: '100%', maxHeight: '100%', width: 'auto', height: 'auto', objectFit: 'contain' };
-const logoEl = (src, alt, key) => React.createElement('span', { key: key || alt, className: 'fx-logo', style: LOGO_BOX }, React.createElement('img', { src, alt, style: LOGO_IMG, decoding: 'async' }));
+const logoEl = (src, alt, key) => React.createElement('span', { key: key || alt, className: 'fx-paylogo', style: LOGO_BOX }, React.createElement('img', { src, alt, style: LOGO_IMG, decoding: 'async' }));
 const QR_SECONDS = 900; // fallback only; the real window is the Xendit QR's expires_at
 const okName = v => v.trim().length >= 2;
 const okEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
@@ -133,7 +143,7 @@ class Component extends DCLogic {
   dateTime(iso) { return API().dateTime(iso, this.viewLang()); }
   dayLabel(ymd) { return API().dayLabel(ymd, this.viewLang()); }
   methodLabel(m) { return API().methodLabel(m, this.viewLang()); }
-  optionsText(opts) { return opts ? Object.keys(opts).map(k => (k === 'Note' ? this.tx('co_note_opt', { note: opts[k] }) : opts[k])).join(' · ') : ''; }
+  optionsText(opts) { return opts ? Object.keys(opts).map(k => (k === 'Note' ? this.tx('co_note_opt', { note: opts[k] }) : I18N.addon(String(opts[k]), this.viewLang()))).join(' · ') : ''; }
   removePromo() { clearTimeout(this._pv); this.setState({ promo: '', promoInfo: null }); }
   // ---------- payment page: resume after a reload, refresh status, download QR ----------
   setPayUrl(code) { try { history.replaceState(history.state, '', location.pathname + location.search + (code ? '#order/' + code : '#order')); } catch (e) {} }
@@ -219,10 +229,13 @@ class Component extends DCLogic {
   dayText() { const d = new Date(); d.setDate(d.getDate() + (this.state.dayI || 0)); return this.fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }); }
   menu() { return this.props.menu || []; }
   item(id) { return this.menu().find(x => x.id === id) || null; }
-  cartLines() { return Object.entries(this.state.cart).filter(([, l]) => l && l.qty > 0 && this.item(l.id)).map(([key, l]) => { const m = this.item(l.id); return { key, id: l.id, opts: l.opts || [], qty: l.qty, name: m.name, cat: m.cat || '', src: m.src || '', available: m.available !== false, optLabel: optsLabel(m, l.opts), price: m.price + optsPrice(m, l.opts), base: (m.base != null ? m.base : m.price) + optsPrice(m, l.opts) }; }); }
+  cartLines() { return Object.entries(this.state.cart).filter(([, l]) => l && l.qty > 0 && this.item(l.id)).map(([key, l]) => { const m = this.item(l.id); return { key, id: l.id, opts: l.opts || [], qty: l.qty, name: m.name, cat: m.cat || '', src: m.src || '', available: m.available !== false, optLabel: optsLabel(m, l.opts), note: l.note || '', send: sendOpts(m, l.opts), canCustom: !!((m.addons || []).length), price: m.price + optsPrice(m, l.opts), base: (m.base != null ? m.base : m.price) + optsPrice(m, l.opts) }; }); }
   qtyOf(id) { return this.cartLines().filter(l => l.id === id).reduce((a, l) => a + l.qty, 0); }
   incItem(m) { if (!m.available) return; const o = defaultOpts(m), k = lineKey(m.id, o), c = this.state.cart; this.setCart({ ...c, [k]: { id: m.id, opts: o, qty: ((c[k] || {}).qty || 0) + 1 } }); }
   decItem(m) { const lines = this.cartLines().filter(l => l.id === m.id); const d = lines.find(l => l.key === lineKey(m.id, defaultOpts(m))) || lines[lines.length - 1]; if (!d) return; const c = this.state.cart; this.setCart({ ...c, [d.key]: { ...c[d.key], qty: c[d.key].qty - 1 } }); }
+  // "Customize" / "Add note" on a cart line: the page's add-on sheet opens over the checkout with this line filled in;
+  // Save rewrites the line in the shared cart (the 'cart' event brings it back here, and the voucher is checked again).
+  customize(key) { try { window.dispatchEvent(new CustomEvent('cafe:customize', { detail: { key } })); } catch (e) {} }
   loadAvail(dayI) { const date = API().ymd(dayI); API().slotAvailability(date).then(list => this.setState(s => ({ avail: { ...s.avail, [date]: list || [] } }))).catch(() => {}); }
   remaining(slot) { const list = this.state.avail[API().ymd(this.state.dayI)]; if (!list) return null; const r = list.find(x => x.slot === slot); return r ? r.remaining : 0; }
   dealLines() { return DEALS.filter(d => this.state.deals[d.id] > 0).map(d => ({ ...d, qty: this.state.deals[d.id] })); }
@@ -270,7 +283,7 @@ class Component extends DCLogic {
     const s = this.state, code = (s.promo || '').trim();
     if (!code) { this.setState({ promoInfo: null }); return; }
     if (s.promoBusy) return;
-    const items = this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts }));
+    const items = this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send }));
     const method = s.mode === 'grab' ? s.grabPay : null;
     this.setState({ promoBusy: true });
     API().checkVoucher(code, items, method, s.phone, s.email)
@@ -491,7 +504,7 @@ class Component extends DCLogic {
   payload() {
     const s = this.state, type = s.mode === 'grab' ? (GRAB_ONLINE ? 'pickup' : 'grab') : s.fulfil === 'delivery' ? 'delivery' : 'pickup';
     const p = { order_type: type, customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, ''), customer_email: s.email.trim(), notes: '',
-      items: this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts, note: '' })) };
+      items: this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send, note: l.note || '' })) };
     if (type !== 'grab') p.payment_method = s.pay;             // online methods (pickup/delivery, Grab & Go online)
     else if (s.grabPay) p.payment_method = s.grabPay;          // Grab & Go: planned OFFLINE method (code from master data)
     if (type === 'delivery') { p.delivery_address = s.address.trim(); p.driver_note = s.note.trim(); }
@@ -591,7 +604,7 @@ class Component extends DCLogic {
     this.setState({ busy: true, err: '' });
     API().createVenue({ event_date: s.date, event_type: s.event.toLowerCase(), guests: s.guests, package: s.refresh ? 'with_refreshments' : 'venue_only',
       start_time: s.vStart, end_time: s.vEnd, serve_time: s.refresh ? s.vServe : null,
-      items: s.refresh ? this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.opts })) : [],
+      items: s.refresh ? this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send, note: l.note || '' })) : [],
       customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, '') })
       .then(res => {
         this.setState({ busy: false, code: res.code, token: res.access_token, created: { est_price: res.est_price }, step: 'done' }, () => {
@@ -690,7 +703,8 @@ class Component extends DCLogic {
       // ---- YOUR CART ----
       backToMenu: () => this.leave(true), canMenu: g && !s.code && !!this.props.onMenu && s.step === 'pay',
       cartEmpty: s.step === 'pay' && g && !s.code && !this.cartLines().length, cartHas: !(s.step === 'pay' && g && !s.code && !this.cartLines().length),
-      cartRows: this.cartLines().map(l => ({ name: l.name, cat: l.cat ? I18N.cat(l.cat, L) : '', opt: l.optLabel, unitFmt: x('co_per_item', { price: rp(l.price) }), qty: l.qty, subFmt: rp(l.price * l.qty),
+      cartRows: this.cartLines().map(l => ({ name: l.name, cat: l.cat ? I18N.cat(l.cat, L) : '', opt: l.optLabel, note: l.note ? x('co_note_line', { note: l.note }) : '',
+        custom: () => this.customize(l.key), customLabel: x(l.canCustom ? 'co_customize' : 'co_add_note'), customAria: x('co_aria_customize', { name: l.name }), unitFmt: x('co_per_item', { price: rp(l.price) }), qty: l.qty, subFmt: rp(l.price * l.qty),
         edit: !s.code, inc: () => this.lineInc(l.key), dec: () => this.lineDec(l.key), del: () => this.lineDel(l.key),
         decLabel: x('co_aria_dec', { name: l.name }), incLabel: x('co_aria_inc', { name: l.name }), delLabel: x('co_aria_del', { name: l.name }),
         thumb: { width: 64, height: 64, flexShrink: 0, borderRadius: 14, backgroundColor: '#eceae5', backgroundImage: l.src ? 'url("' + l.src + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' } })),
@@ -731,7 +745,7 @@ class Component extends DCLogic {
       selfShow, selfTitle: x('co_self_title'), selfBody: x('co_self_body'),
       // ---- CONFIRM YOUR ORDER modal ----
       confOpen: !!s.confirmOpen && s.step === 'pay' && !s.code,
-      confItems: this.cartLines().map(l => ({ name: l.name, opt: l.optLabel, qty: '× ' + l.qty, subFmt: rp(l.price * l.qty) })),
+      confItems: this.cartLines().map(l => ({ name: l.name, opt: [l.optLabel, l.note ? x('co_note_line', { note: l.note }) : ''].filter(Boolean).join(' · '), qty: '× ' + l.qty, subFmt: rp(l.price * l.qty) })),
       confHasVoucher: !!(s.promoInfo && s.promoInfo.ok), confVoucher: s.promoInfo && s.promoInfo.ok ? (s.promoInfo.name || s.promoInfo.code) + ' (' + s.promoInfo.code + ')' : '',
       confVoucherCut: s.promoInfo && s.promoInfo.ok ? '−' + rp(s.promoInfo.discount) : '',
       confMethod: s.pay ? mLabel(method) + (s.pay === 'va' ? ' · ' + (s.vaBank || 'BCA') : s.pay === 'ewallet' ? ' · ' + (s.ewChoice === 'ovo' ? 'OVO' : 'QRIS (ShopeePay, GoPay, DANA…)') : '') : '',
@@ -773,7 +787,7 @@ class Component extends DCLogic {
         thumb: { display: 'block', aspectRatio: '1', backgroundColor: '#eceae5', backgroundImage: 'url("' + m.src + '")', backgroundSize: 'cover', backgroundPosition: 'center' } }; }); return { cat: I18N.cat(c, L), count: x(items.length === 1 ? 'co_n_item' : 'co_n_items', { n: items.length }), items }; }),
       menuRows: this.menu().filter(m => s.cat === 'All' || m.cat === s.cat).map(m => { const q = this.qtyOf(m.id); return { name: m.name, priceFmt: rp(m.price), qty: q, none: !q, some: q > 0, inc: () => this.incItem(m), dec: () => this.decItem(m),
         thumb: { width: 56, height: 56, flexShrink: 0, borderRadius: 14, backgroundColor: '#eceae5', backgroundImage: 'url("' + m.src + '")', backgroundSize: 'cover', backgroundPosition: 'center' } }; }),
-      orderLines: this.cartLines().map(i => ({ label: i.qty + '× ' + i.name + (i.optLabel ? ' (' + i.optLabel + ')' : ''), value: rp(i.price * i.qty) })), editOrder: () => this.setState({ step: 'menu' }),
+      orderLines: this.cartLines().map(i => ({ label: i.qty + '× ' + i.name + (i.optLabel || i.note ? ' (' + [i.optLabel, i.note].filter(Boolean).join(' · ') + ')' : ''), value: rp(i.price * i.qty) })), editOrder: () => this.setState({ step: 'menu' }),
       fulfils: [['pickup', x('co_ful_pickup'), x('co_ful_pickup_d')], ['delivery', x('co_ful_deliv'), x('co_ful_deliv_d')]].map(([id, label, desc]) => ({ label, desc, pick: () => this.setState({ fulfil: id }), style: card(s.fulfil === id) })),
       isPickup: s.fulfil === 'pickup', isDeliv: delivery,
       name: s.name, setName: e => this.setState({ name: e.target.value }),

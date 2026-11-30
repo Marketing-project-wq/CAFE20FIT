@@ -183,11 +183,21 @@ const photosFor = it => (it.image_url ? [it.image_url] : [productArt(it.name, it
 const catOf = c => { const mg = ((window.StoryConfig || {}).menu || {}).merge || {}; return mg[c] || c; };
 // Group order from StoryConfig.menu.order ('*' = any category not listed); drinks first, food last.
 const catRank = c => { const o = ((window.StoryConfig || {}).menu || {}).order || ['*']; const i = o.indexOf(c); return i >= 0 ? i : (o.indexOf('*') >= 0 ? o.indexOf('*') : o.length); };
-const toItem = it => ({ id: it.id, name: it.name, cat: catOf(it.category), price: Number(it.price_display) || 0, base: Number(it.price) || 0, description: it.description || '', descEn: it.description_en || it.description || '', descId: it.description_id || '', available: it.available !== false, addons: it.addons || [], imgs: photosFor(it) });
-const defaultOpts = m => (m.addons || []).map(g => { const d = (g.options || []).find(o => o.default) || null; return d ? d.id : null; }).filter(Boolean);
-const lineKey = (id, opts) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '');
-const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => opts.includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
-const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => opts.includes(x.id)); return o && !o.default ? o.label : null; }).filter(Boolean).join(' · ');
+const toItem = it => ({ id: it.id, name: it.name, cat: catOf(it.category), price: Number(it.price_display) || 0, base: Number(it.price) || 0, description: it.description || '', descEn: it.description_en || it.description || '', descId: it.description_id || '', available: it.available !== false, addons: it.addons || [], pos_options: !!it.pos_options, imgs: photosFor(it) });
+// Customize options (spec 2026-11-30 opsi customize per produk). m.addons = groups { group, options [{ id, label, price,
+// default }], show_if: { group, label } | null, optional }. One option per group; a group with show_if only counts while its
+// condition holds (Ice Level only when Temperature = Iced); an optional group (Extra Shot) has no default.
+const grpOn = (m, g, opts) => { if (!g.show_if) return true; const c = (m.addons || []).find(x => x.group === g.show_if.group); if (!c) return false; const o = (c.options || []).find(x => (opts || []).includes(x.id)) || (c.options || []).find(x => x.default); return !!o && o.label === g.show_if.label; };
+// Valid, complete selection: unknown ids dropped, missing single-choice groups get their default, hidden groups emptied.
+const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const o = (g.options || []).find(x => want.includes(x.id)) || (g.options || []).find(x => x.default); if (o) out.push(o.id); });
+  return out.filter(id => { const g = (m.addons || []).find(x => (x.options || []).some(o => o.id === id)); return g && grpOn(m, g, out); }).sort(); };
+const defaultOpts = m => normOpts(m, []);
+const lineKey = (id, opts, note) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '') + (note ? '~n:' + String(note).trim().toLowerCase() : '');
+const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => (opts || []).includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
+// "Iced · Less ice · Oat Milk (+Rp13.200)" — defaults left out (Temperature always shown when there is a choice).
+const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature') ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
+// What goes to the server: only real choices (a default is what the barista makes anyway), Temperature always.
+const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature' || !m.pos_options) ? o.id : null; }).filter(Boolean);
 // Hero chips (StoryConfig.needs) and the product card under the hero (StoryConfig.heroPicks, by web menu id).
 const NEEDS = () => (window.StoryConfig || {}).needs || ['Fresh', 'Fueling', 'Light energy'];
 const MENU_CACHE = '20fit-menu-cache-v1';
@@ -242,7 +252,7 @@ const isCut = src => !/^data:image\/svg/i.test(src) && /^data:|\.png($|\?)/i.tes
 class Component extends DCLogic {
   vid = React.createRef();
   state = { igI: 0, igHold: true, hy: 0, hx: 0, hyM: 0, hon: false, need: 1, heroIn: false, sound: false, tab: 'All', sel: null, cart: (window.CafeApi && window.CafeApi.cartGet ? window.CafeApi.cartGet() : {}), checkout: false, resume: null, full: false, hist: false,
-    menu: null, menuErr: '', refs: [], hList: null, hErr: '', hLoading: false, hOpen: {}, hFlash: {}, hDot: false, rates: {}, findCode: '', findPhone: '', findMsg: '', findBusy: false, toast: null, pick: {}, vAdd: {}, vAddBusy: {} };
+    menu: null, menuErr: '', refs: [], hList: null, hErr: '', hLoading: false, hOpen: {}, hFlash: {}, hDot: false, rates: {}, findCode: '', findPhone: '', findMsg: '', findBusy: false, toast: null, pick: {}, pickNote: {}, optEdit: null, vAdd: {}, vAddBusy: {} };
   rail = React.createRef();
   careVid = React.createRef();
   day = React.createRef(); dayStage = React.createRef(); dayTrack = React.createRef(); dayHand = React.createRef(); dayMin = React.createRef(); dayTime = React.createRef(); dayTime2 = React.createRef(); progBar = React.createRef();
@@ -389,8 +399,9 @@ class Component extends DCLogic {
   // (developer 2026-11-30: customize from the menu page too); without add-ons it goes straight into the cup.
   addFlow(m, then) {
     if (!m || !m.available) return;
-    if (m.addons && m.addons.length) { this._optThen = then || null; this.setState({ optFor: m.id }); return; }
-    this.add(m.id, this.selOpts(m)); if (then) then();
+    // the sheet opens with the defaults chosen: "Add to cart" right away is fine
+    if (m.addons && m.addons.length) { this._optThen = then || null; this.setState(s => ({ optFor: m.id, optEdit: null, pick: { ...s.pick, [m.id]: undefined }, pickNote: { ...(s.pickNote || {}), [m.id]: '' } })); return; }
+    this.add(m.id, defaultOpts(m)); if (then) then();
   }
   storyAdd(m, chapter, e) {
     if (!m || !m.available) return;
@@ -450,7 +461,7 @@ class Component extends DCLogic {
   loadMenu() {
     this.setState({ menuErr: '' });
     if (this.state.menu === null) { try { const c = JSON.parse(localStorage.getItem(MENU_CACHE) || 'null'); if (c && Array.isArray(c.items) && Date.now() - c.at < 7 * 864e5) this.setState({ menu: c.items.map(toItem) }); } catch (e) {} }
-    API().getMenu().then(res => { this.setState({ menu: (res.items || []).map(toItem) }); try { localStorage.setItem(MENU_CACHE, JSON.stringify({ at: Date.now(), items: res.items || [] })); } catch (e) {} })
+    API().getMenu().then(res => { this.setState({ menu: (res.items || []).map(toItem) }, () => this.cleanCartOptions()); try { localStorage.setItem(MENU_CACHE, JSON.stringify({ at: Date.now(), items: res.items || [] })); } catch (e) {} })
       .catch(e => this.setState(s => (s.menu ? {} : { menuErr: e.message || T('home_menu_unavailable') })));
   }
   // Which "A day, fueled" stops have products (recomputed when the menu changes); empty stops are hidden.
@@ -488,16 +499,50 @@ class Component extends DCLogic {
   // Every change goes through CafeApi.cartSet (localStorage + 'cart' event); the subscription in componentDidMount
   // puts it back in state, so the menu, story, pop-up and checkout always show the same cart.
   setCart(next) { const c = API().cartSet(next); this.setState({ cart: c }); }
-  add(id, opts) {
+  add(id, opts, note) {
     const m = this.byId(id); if (!m || !m.available) return;
-    const o = opts || defaultOpts(m), k = lineKey(id, o), c = this.state.cart;
-    this.setCart({ ...c, [k]: { id, opts: o, qty: ((c[k] || {}).qty || 0) + 1 } });
+    const o = normOpts(m, opts || []), n = String(note || '').trim().slice(0, 100), k = lineKey(id, o, n), c = this.state.cart;
+    this.setCart({ ...c, [k]: { id, opts: o, qty: ((c[k] || {}).qty || 0) + 1, ...(n ? { note: n } : {}) } });
   }
-  // − on a menu card: takes one off the plain (default options) line first, else the newest line of that item.
+  // − on a menu card: with one line of that item it takes one off; with several customized lines the cart opens so the
+  // customer picks which one (spec 2026-11-30 opsi customize per produk).
   dec(id) {
-    const m = this.byId(id), c = this.state.cart, keys = Object.keys(c).filter(k => c[k].id === id); if (!keys.length) return;
-    const dk = m ? lineKey(id, defaultOpts(m)) : null, k = keys.includes(dk) ? dk : keys[keys.length - 1];
+    const c = this.state.cart, keys = Object.keys(c).filter(k => c[k].id === id); if (!keys.length) return;
+    if (keys.length > 1) { this.setState(s => ({ checkout: true, sel: null, full: false, optFor: null, mode: s.mode === 'venue' ? null : s.mode })); return; }
+    const k = keys[0];
     this.setCart({ ...c, [k]: { ...c[k], qty: c[k].qty - 1 } });
+  }
+  // A cart line edited from the cart / checkout ("Customize"): same sheet, the line's choices filled in; Save replaces the
+  // line, and merges it with an identical one (qty added).
+  editLine(key) {
+    const l = this.state.cart[key], m = l && this.byId(l.id); if (!m) return;
+    this._optThen = null;
+    this.setState(s => ({ optFor: m.id, optEdit: key, pick: { ...s.pick, [m.id]: l.opts || [] }, pickNote: { ...(s.pickNote || {}), [m.id]: l.note || '' } }));
+  }
+  saveLine(key, m) {
+    const c = { ...this.state.cart }, old = c[key]; if (!old) return;
+    const o = this.selOpts(m), n = String((this.state.pickNote || {})[m.id] || '').trim().slice(0, 100), k = lineKey(m.id, o, n);
+    delete c[key];
+    c[k] = { id: m.id, opts: o, qty: ((c[k] || {}).qty || 0) + old.qty, ...(n ? { note: n } : {}) };
+    this.setCart(c);
+  }
+  // Cart saved before the options changed (e.g. a smoothie with "less ice"): options the product no longer offers are
+  // dropped (lines that become identical merge) and the customer is told once.
+  cleanCartOptions() {
+    const menu = this.state.menu, c = this.state.cart; if (!menu || !menu.length || !c) return;
+    let dropped = false; const next = {};
+    Object.keys(c).forEach(k => {
+      const l = c[k], m = this.byId(l.id);
+      if (!m) { next[k] = l; return; }
+      const valid = new Set((m.addons || []).flatMap(g => (g.options || []).map(o => o.id)));
+      const kept = (l.opts || []).filter(id => valid.has(id));
+      const o = normOpts(m, kept);
+      if (kept.length < (l.opts || []).length || kept.some(id => !o.includes(id))) dropped = true;
+      const nk = lineKey(l.id, o, l.note);
+      next[nk] = { ...l, opts: o, qty: ((next[nk] || {}).qty || 0) + l.qty };
+    });
+    if (JSON.stringify(next) !== JSON.stringify(c)) this.setCart(next);
+    if (dropped) this.showToast(T('home_cart_opts_updated'));
   }
   // Table QR scanned: remember the table, open FULL MENU right away (never a blank page), then let the backend
   // confirm the token. Invalid → "QR meja tidak valid" and the visitor simply continues as Grab n Go.
@@ -597,8 +642,13 @@ class Component extends DCLogic {
     });
   }
   qtyOf(id) { return Object.values(this.state.cart).filter(l => l.id === id).reduce((a, l) => a + l.qty, 0); }
-  selOpts(m) { const p = this.state.pick[m.id]; return p || defaultOpts(m); }
-  pickOpt(m, g, optId) { const cur = this.selOpts(m).filter(id => !(g.options || []).some(o => o.id === id)); this.setState(s => ({ pick: { ...s.pick, [m.id]: cur.concat([optId]) } })); }
+  selOpts(m) { const p = this.state.pick[m.id]; return normOpts(m, p || []); }
+  // One option per group; tapping the chosen option of an optional group (Extra Shot) removes it again.
+  pickOpt(m, g, optId) {
+    const sel = this.selOpts(m), cur = sel.filter(id => !(g.options || []).some(o => o.id === id));
+    const next = g.optional && sel.includes(optId) ? cur : cur.concat([optId]);
+    this.setState(s => ({ pick: { ...s.pick, [m.id]: normOpts(m, next) } }));
+  }
   // ---------- order status page (#order/{CODE}) ----------
   // Full-screen page per order, opened after payment, from History / the active-order bar, a notification or the QR on
   // the customer receipt (cafe.20fit.id/#order/{CODE}). Data only with the order's token saved on this phone (refs).
@@ -711,8 +761,8 @@ class Component extends DCLogic {
       const opts = defaultOpts(m), want = it.options || {};
       (m.addons || []).forEach(g => { const v = want[g.group]; const op = v != null ? (g.options || []).find(x => x.label === v) : null;
         if (op) { const keep = opts.filter(id => !(g.options || []).some(x => x.id === id)); opts.length = 0; keep.concat([op.id]).forEach(id => opts.push(id)); } });
-      const k = lineKey(m.id, opts), q = Math.max(1, Number(it.qty) || 1);
-      c[k] = { id: m.id, opts, qty: ((c[k] || {}).qty || 0) + q }; added += q;
+      const o = normOpts(m, opts), note = String(want.Note || '').trim().slice(0, 100), k = lineKey(m.id, o, note), q = Math.max(1, Number(it.qty) || 1);
+      c[k] = { id: m.id, opts: o, qty: ((c[k] || {}).qty || 0) + q, ...(note ? { note } : {}) }; added += q;
     });
     if (!added) { this.showToast(T('os_reorder_none')); return; }
     this.setCart(c);
@@ -997,6 +1047,8 @@ class Component extends DCLogic {
       document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && !t.dataset.fb && /^https?:/.test(t.currentSrc || t.src || '')) { t.dataset.fb = '1'; t.src = t.alt ? productArt(t.alt, '') : NO_PHOTO; } }, true);
     }
     this.loadMenu();
+    // "Customize" on a cart line in the checkout: the same add-on sheet, opened over the checkout
+    this._custom = e => { if (e && e.detail && e.detail.key) this.editLine(e.detail.key); }; window.addEventListener('cafe:customize', this._custom);
     // WhatsApp number for CH 07 comes from the POS web config (same source as checkout)
     setTimeout(() => { const A = API(); A && A.getConfig && A.getConfig().then(c => { if (c && c.wa_number) this.setState({ waCfg: String(c.wa_number) }); }).catch(() => {}); }, 1500);
     this.refreshHist(false);
@@ -1074,7 +1126,7 @@ class Component extends DCLogic {
     setTimeout(() => { const dt = this.dayTrack.current; if (dt) { this._dayScroll = () => { if (this._dayScrollRaf) return; this._dayScrollRaf = requestAnimationFrame(() => { this._dayScrollRaf = 0; this.daySync(); }); }; dt.addEventListener('scroll', this._dayScroll, { passive: true }); this.setupDayDrag(); this.daySync(); } }, 600);
     this._dayTimer = setInterval(() => { try { this.dayAutoTick(performance.now()); } catch (e) {} }, 33);
     this._key = e => {
-      if (this.state.optFor) { if (e.key === 'Escape') { this._optThen = null; this.setState({ optFor: null }); } return; }
+      if (this.state.optFor) { if (e.key === 'Escape') { this._optThen = null; this.setState({ optFor: null, optEdit: null }); } return; }
       if (e.key === 'Escape' && this.state.cl) { this.closeClaim(false); return; }
       if (!this.state.sel) { if (e.key === 'Escape' && this.state.full && !this.state.checkout) this.setState({ full: false }); return; }
       if (e.key === 'Escape') this.setState({ sel: null }); if (e.key === 'ArrowRight') this.step(1); if (e.key === 'ArrowLeft') this.step(-1); };
@@ -1094,7 +1146,7 @@ class Component extends DCLogic {
     };
     this._raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
+  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); window.removeEventListener('cafe:customize', this._custom); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
 
   viewer(m, key) {
     const h = React.createElement;
@@ -1117,17 +1169,32 @@ class Component extends DCLogic {
   }
 
   optVals() {
-    const o = this.state.optFor ? this.byId(this.state.optFor) : null;
-    const close = () => { this._optThen = null; this.setState({ optFor: null }); };
+    const o = this.state.optFor ? this.byId(this.state.optFor) : null, edit = this.state.optEdit && this.state.cart[this.state.optEdit] ? this.state.optEdit : null;
+    const close = () => { this._optThen = null; this.setState({ optFor: null, optEdit: null }); };
+    const sel = o ? this.selOpts(o) : [], note = o ? String((this.state.pickNote || {})[o.id] || '') : '';
+    const desc = o ? (I18N.lang() === 'id' ? (o.descId || o.descEn) : (o.descEn || o.descId)) || '' : '';
+    const groups = o ? (o.addons || []).filter(g => grpOn(o, g, sel)) : [];
+    // small facts from the POS data only (never guessed): coffee category, a milk choice
+    const tags = o ? [/coffee/i.test(o.cat) ? T('home_tag_coffee') : null, groups.some(g => g.group === 'Milk') ? T('home_tag_milk') : null].filter(Boolean) : [];
     return {
       optOpen: !!o, optClose: close, optStop: e => e.stopPropagation(),
-      optConfirm: () => { if (!o) return; this.add(o.id, this.selOpts(o)); const then = this._optThen; close(); if (then) then(); },
+      optConfirm: () => {
+        if (!o) return;
+        if (edit) { this.saveLine(edit, o); close(); return; }
+        this.add(o.id, sel, note); this.setState(s => ({ pickNote: { ...(s.pickNote || {}), [o.id]: '' } }));
+        const then = this._optThen; close(); if (then) then();
+      },
       optTitle: o ? o.name : '', optBasePrice: o ? rp(o.price) : '',
-      optConfirmLabel: o ? T('home_add_to_cart_price', { price: rp(o.price + optsPrice(o, this.selOpts(o))) }) : '',
+      optDesc: desc, optHasDesc: !!desc, optTags: tags.map(t => ({ label: t })), optHasTags: tags.length > 0,
+      optNote: note, optNoteSet: e => { const v = String(e.target.value || '').slice(0, 100); this.setState(s => ({ pickNote: { ...(s.pickNote || {}), [o.id]: v } })); },
+      optNoteCount: note.length + '/100',
+      // over the checkout when a cart line is edited there
+      optBgStyle: { position: 'fixed', inset: 0, zIndex: edit ? 140 : 72, background: 'rgba(13,13,13,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', animation: 'pFade .2s ease' },
+      optConfirmLabel: o ? T(edit ? 'home_save_changes_price' : 'home_add_to_cart_price', { price: rp(o.price + optsPrice(o, sel)) }) : '',
       optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: o ? 'url("' + this.src(o.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
-      optGroups: o ? (o.addons || []).map(g => ({ group: I18N.addon(g.group), options: (g.options || []).map(op => { const on = this.selOpts(o).includes(op.id);
+      optGroups: groups.map(g => ({ group: I18N.addon(g.group) + (g.optional ? ' · ' + T('home_optional') : ''), options: (g.options || []).map(op => { const on = sel.includes(op.id);
         return { label: I18N.addon(op.label) + (Number(op.price) ? ' +' + rp(op.price) : ''), on, pick: () => this.pickOpt(o, g, op.id),
-          style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 40, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: on ? '#0d0d0d' : '#fff', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; }) })) : [],
+          style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 44, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: on ? '#0d0d0d' : '#fff', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; }) })),
     };
   }
   bumpCart() {
@@ -1361,7 +1428,7 @@ class Component extends DCLogic {
       openHero: () => this.setState({ sel: 'aren' }),
       toOrder: () => this.setState({ mode: null, checkout: true, sel: null, full: false }),
       waNumber: this.props.waNumber ?? '6285284200036',
-      menuLite: this.menuAll().map(m => ({ id: m.id, name: m.name, cat: m.cat, price: m.price, base: m.base, src: this.src(m.imgs[0]), available: m.available, addons: m.addons })),
+      menuLite: this.menuAll().map(m => ({ id: m.id, name: m.name, cat: m.cat, price: m.price, base: m.base, src: this.src(m.imgs[0]), available: m.available, addons: m.addons, pos_options: m.pos_options })),
       tabsNext: e => { const w = e && e.currentTarget && e.currentTarget.closest('.fx-tabs-wrap'); const row = w && w.querySelector('.fx-tabs'); if (row) row.scrollBy({ left: Math.max(120, row.clientWidth * 0.6), behavior: 'smooth' }); },
       tabs: ['All'].concat([...new Set(this.menuAll().map(x => x.cat))]).map(t => ({ label: t === 'All' ? T('home_all') : I18N.cat(t), pick: () => this.setState({ tab: t }),
         style: { all: 'unset', cursor: 'pointer', padding: '9px 18px', borderRadius: 999, whiteSpace: 'nowrap', fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 700, fontSize: 17, letterSpacing: '.03em', textTransform: 'uppercase',

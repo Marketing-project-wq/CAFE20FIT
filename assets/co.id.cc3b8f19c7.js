@@ -110,4 +110,8 @@ I18N.add('id', {
   co_err_3ds_timeout: "Kami belum menerima hasil verifikasi dari bank kamu. Silakan coba lagi.",
   co_err_3ds_unfinished: "Verifikasi kartu belum selesai. Silakan coba lagi.",
   co_err_card_failed: "Pembayaran kartu gagal",
+  co_customize: "Ubah pilihan",
+  co_add_note: "Tambah catatan",
+  co_aria_customize: "Ubah pilihan {name}",
+  co_note_line: "Catatan: {note}",
 });

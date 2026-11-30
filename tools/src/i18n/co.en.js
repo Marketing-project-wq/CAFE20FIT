@@ -111,4 +111,8 @@ I18N.add('en', {
   co_err_3ds_timeout: "We didn't get a verification result from your bank. Please try again.",
   co_err_3ds_unfinished: "Card verification did not finish. Please try again.",
   co_err_card_failed: "Card payment failed",
+  co_customize: "Customize",
+  co_add_note: "Add note",
+  co_aria_customize: "Customize {name}",
+  co_note_line: "Note: {note}",
 });

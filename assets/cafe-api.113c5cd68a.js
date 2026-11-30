@@ -46,6 +46,7 @@
     [/^Menu tidak tersedia$/, "srv_item_na"],
     [/^Menu tidak ditemukan$/, "srv_item_nf"],
     [/^Add-on tidak valid$/, "srv_addon_invalid"],
+    [/^Pilihan tidak berlaku untuk (.+): (.+)$/, "srv_opt_na"],
     [/^Add-on tidak berlaku untuk (.+)$/, "srv_addon_na"],
     [/^Pilih satu opsi per grup add-on$/, "srv_addon_one"],
     [/^Online ordering sedang ditutup$/, "srv_closed"],
@@ -157,13 +158,13 @@
   function hasUnseen(list) { var seen = getSeen(); return (list || []).some(function (o) { return o.is_open && seen[o.code] && o.updated_at > seen[o.code]; }); }
 
   // ---------- cart (one cart for the whole site, kept across reloads) ----------
-  // { [lineKey]: { id, opts: [addon option ids], qty } } in localStorage 20fit-cart. Every screen (menu cards, story,
+  // { [lineKey]: { id, opts: [addon option ids], qty, note? } } in localStorage 20fit-cart (note: per-item note, max 100). Every screen (menu cards, story,
   // product pop-up, checkout) writes through cartSet and listens to the 'cart' event, so they always agree.
   var CART_KEY = '20fit-cart';
   var PAYOPEN_KEY = '20fit-pay-open';
   function cleanCart(c) {
     var out = {};
-    Object.keys(c || {}).forEach(function (k) { var l = c[k]; var q = Math.round(Number(l && l.qty) || 0); if (l && l.id && q > 0) out[k] = { id: l.id, opts: Array.isArray(l.opts) ? l.opts : [], qty: Math.min(99, q) }; });
+    Object.keys(c || {}).forEach(function (k) { var l = c[k]; var q = Math.round(Number(l && l.qty) || 0); if (l && l.id && q > 0) { out[k] = { id: l.id, opts: Array.isArray(l.opts) ? l.opts : [], qty: Math.min(99, q) }; var n = String(l.note || '').trim().slice(0, 100); if (n) out[k].note = n; } });
     return out;
   }
   function cartGet() { var c = lsGet(CART_KEY, {}); return c && typeof c === 'object' && !Array.isArray(c) ? cleanCart(c) : {}; }
@@ -201,12 +202,26 @@
 
   // ---------- cached public data ----------
   var menuP = null, configP = null;
-  // Menu + the EN / ID product descriptions from the POS (cafe_get_web_menu_text; older backend without it → none).
+  // Menu + the EN / ID product descriptions from the POS (cafe_get_web_menu_text; older backend without it → none)
+  // + the customize options of each product from the POS (cafe_get_web_menu_options, spec 2026-11-30 opsi customize per
+  // produk): a product the POS manages gets ONLY its own groups ([] = note only), each { group, options, show_if }
+  // (Ice Level only when Temperature = Iced). Older backend / product not managed yet → the add-on groups of the menu.
   function getMenu(force) {
-    if (!menuP || force) menuP = Promise.all([rpc('cafe_get_web_menu'), rpc('cafe_get_web_menu_text').catch(function () { return []; })]).then(function (r) {
-      var res = r[0] || {}, text = {};
+    if (!menuP || force) menuP = Promise.all([rpc('cafe_get_web_menu'), rpc('cafe_get_web_menu_text').catch(function () { return []; }), rpc('cafe_get_web_menu_options').catch(function () { return []; })]).then(function (r) {
+      var res = r[0] || {}, text = {}, opts = {};
       (Array.isArray(r[1]) ? r[1] : []).forEach(function (x) { if (x && x.id) text[x.id] = x; });
-      (res.items || []).forEach(function (it) { var d = text[it.id]; if (d) { it.description_en = d.description_en || null; it.description_id = d.description_id || null; } });
+      (Array.isArray(r[2]) ? r[2] : []).forEach(function (x) { if (x && x.id && Array.isArray(x.groups)) opts[x.id] = x.groups; });
+      (res.items || []).forEach(function (it) {
+        var d = text[it.id]; if (d) { it.description_en = d.description_en || null; it.description_id = d.description_id || null; }
+        var g = opts[it.id];
+        if (g) {
+          it.pos_options = true;
+          it.addons = g.filter(function (x) { return x && Array.isArray(x.options) && x.options.length; }).map(function (x) {
+            return { group: x.group, show_if: x.show_if && x.show_if.group ? x.show_if : null, optional: !x['default'],
+              options: x.options.map(function (o) { return { id: o.id, label: o.label, price: Number(o.price) || 0, 'default': !!x['default'] && o.label === x['default'] }; }) };
+          });
+        }
+      });
       return res;
     }).catch(function (e) { menuP = null; throw e; });
     return menuP;
@@ -329,7 +344,7 @@
   function dayLabel(ymd, lang) { if (!ymd) return ''; var d = new Date(ymd + 'T00:00:00+07:00'); return d.toLocaleDateString(locale(lang), { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }); }
   // YYYY-MM-DD of today + n days in Jakarta time
   function ymd(addDays) { var d = new Date(Date.now() + (addDays || 0) * 864e5); return d.toLocaleDateString('en-CA', { timeZone: TZ }); }
-  function optionsText(opts) { if (!opts) return ''; return Object.keys(opts).map(function (k) { return k === 'Note' ? tr('api_note', { text: opts[k] }) : opts[k]; }).join(' · '); }
+  function optionsText(opts) { if (!opts) return ''; return Object.keys(opts).map(function (k) { return k === 'Note' ? tr('api_note', { text: opts[k] }) : (window.I18N && I18N.addon ? I18N.addon(String(opts[k])) : opts[k]); }).join(' · '); }
 
   // ---------- status (one source for Done screen + Purchase History), in the order's language ----------
   function methodLabel(m, lang) { var k = 'api_m_' + m; var t = m ? tr(k, null, lang) : ''; return t === k ? cap(m) : t; }
