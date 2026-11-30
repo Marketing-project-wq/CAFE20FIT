@@ -64,8 +64,26 @@ def main():
             for f in os.listdir(p):
                 os.remove(os.path.join(p, f))
     subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'unbundle.py'), BUNDLE, ROOT, SOURCES])
+    check_logo_lock()
     # every text key in EN + ID, nothing bound outside <x-dc> (the page <title> once showed {{ t.… }})
     subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'i18n_check.py')])
+
+
+def check_logo_lock():
+    """The 20FIT header logo is locked (developer 2026-11-30): its markup must stay exactly tools/logo.lock.html, the lock
+    style must be in index.html, and no stylesheet may give .fx-logo a background. A change fails the build."""
+    locked = read(os.path.join(ROOT, 'tools', 'logo.lock.html')).strip()
+    s = read(BUNDLE)
+    tpl = json.loads(re.search(r'<script type="__bundler/template">(.*?)</script>', s, re.S).group(1))
+    assert tpl.count(locked) == 1, 'The 20FIT logo is locked: the header logo markup differs from tools/logo.lock.html. Do not change the logo.'
+    index = read(os.path.join(ROOT, 'index.html'))
+    assert 'id="fx-logo-lock"' in index, 'The 20FIT logo lock style is missing from index.html (tools/unbundle.py LOGO_LOCK).'
+    for f in os.listdir(os.path.join(ROOT, 'assets')):
+        if f.endswith(('.html', '.css')):
+            css = read(os.path.join(ROOT, 'assets', f))
+            for rule in re.findall(r'(?<![\w-])\.fx-logo\s*\{[^}]*\}', css):
+                assert 'background' not in rule, 'A stylesheet gives the locked 20FIT logo a background (' + f + '): ' + rule[:120]
+    print('logo lock: OK')
 
 
 if __name__ == '__main__':

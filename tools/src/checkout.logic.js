@@ -6,15 +6,24 @@ const API = () => window.CafeApi;
 // condition holds (Ice Level only when Temperature = Iced); an optional group (Extra Shot) has no default.
 const grpOn = (m, g, opts) => { if (!g.show_if) return true; const c = (m.addons || []).find(x => x.group === g.show_if.group); if (!c) return false; const o = (c.options || []).find(x => (opts || []).includes(x.id)) || (c.options || []).find(x => x.default); return !!o && o.label === g.show_if.label; };
 // Valid, complete selection: unknown ids dropped, missing single-choice groups get their default, hidden groups emptied.
-const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const o = (g.options || []).find(x => want.includes(x.id)) || (g.options || []).find(x => x.default); if (o) out.push(o.id); });
+const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const ok = (g.options || []).filter(x => !x.sold_out); const o = ok.find(x => want.includes(x.id)) || ok.find(x => x.default); if (o) out.push(o.id); });
   return out.filter(id => { const g = (m.addons || []).find(x => (x.options || []).some(o => o.id === id)); return g && grpOn(m, g, out); }).sort(); };
 const defaultOpts = m => normOpts(m, []);
 const lineKey = (id, opts, note) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '') + (note ? '~n:' + String(note).trim().toLowerCase() : '');
 const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => (opts || []).includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
-// "Iced · Less ice · Oat Milk (+Rp13.200)" — defaults left out (Temperature always shown when there is a choice).
-const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature') ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
-// What goes to the server: only real choices (a default is what the barista makes anyway), Temperature always.
-const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature' || !m.pos_options) ? o.id : null; }).filter(Boolean);
+// Words of the till (POS names, website language): the chip ("Sedikit") and the cart / receipt line ("Es sedikit").
+const optName = (g, o) => (g.names && g.names[o.label] ? g.names[o.label][I18N.lang()] || g.names[o.label].en || o.label : I18N.addon(o.label));
+const optLine = (g, o) => (g.names && g.names[o.label] ? g.names[o.label][I18N.lang() + '_line'] || g.names[o.label].en_line || o.label : I18N.addon(o.label));
+// Regular milk is no add-on at the till (not stored, not on its label); everything else chosen is, like a till sale.
+const isPlainMilk = (g, o) => g.kind === 'milk' && o.default;
+// Cart / confirm / order line: the till's label words, paid options with their price ("Dingin · Es sedikit · Susu: Oat
+// Milk (+Rp13.200) · +Extra Shot (+Rp11.000)"). Products not managed by the POS: non-default labels as before.
+const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); if (!o) return null;
+  if (m.pos_options) return isPlainMilk(g, o) ? null : optLine(g, o) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '');
+  return !o.default ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
+// What goes to the server: every choice the till would store (POS products: all but Regular milk), so a web sale reads
+// exactly like a till sale in the POS, on the kitchen ticket and the receipts.
+const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !(m.pos_options && isPlainMilk(g, o)) ? o.id : null; }).filter(Boolean);
 const SESSION_ID = { 'Morning 08–12': 'morning', 'Afternoon 13–17': 'afternoon', 'Evening 18–22': 'evening' };
 const SESSIONS = ['Morning 08–12', 'Afternoon 13–17', 'Evening 18–22'];
 const EVENTS = ['Birthday', 'Meeting', 'Community', 'Workshop'];
