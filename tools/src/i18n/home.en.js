@@ -101,4 +101,5 @@ I18N.add('en', {
   "cat.Hybrid": "Hybrid",
   "cat.Smoothies": "Smoothies",
   "cat.Chia": "Chia",
+  meta_title: "20FIT Cafe — Order Online",
 });

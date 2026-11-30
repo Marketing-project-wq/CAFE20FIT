@@ -65,3 +65,19 @@ To find an id: `curl -s -X POST https://cpvzwqptzcxnwzfzgrmt.supabase.co/rest/v1
 - `i18n_extract.py` was used once to move the template texts into the dictionaries.
   - Re-run it only for a new template page.
   - New texts in an existing template: add `{{ t.new_key }}` by hand plus the key in both languages.
+
+## Head, favicon and the i18n checks (hotfix 2026-11-30)
+
+- `<head>` is outside `<x-dc>` and is **never rendered**: no `{{ … }}` there.
+  - The `<title>` is static English (`20FIT Cafe — Order Online`).
+  - `src/i18n.js` sets `document.title` (key `meta_title`) and `<html lang>` on load and on every EN | ID switch.
+- `unbundle.py` writes the static meta / Open Graph / Twitter tags (English) and the favicon links.
+  - Icon files: `favicon.ico`, `icons/` (favicon 16/32 + svg, apple-touch-icon 180, icon 192/512, og-image 1200×630).
+  - `x-dc { display: none }` keeps the raw template from ever being painted.
+- `tools/i18n_check.py` runs at the end of every `python3 tools/build.py` and fails the build when:
+  - a key used in the code or in a template is missing in EN or ID;
+  - the two dictionaries differ;
+  - a binding sits outside `<x-dc>`.
+- `node tools/tests/no_raw_template.js` (with `python3 -m http.server 8090 --bind 127.0.0.1`) opens landing, FULL MENU, cart and history in EN and ID.
+  - It fails on `{{`, `}}`, key names, or a title / `<html lang>` that does not follow the language.
+- A key missing at run time renders empty plus a console warning, never the key name.

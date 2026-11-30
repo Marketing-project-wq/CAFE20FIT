@@ -64,6 +64,8 @@ def main():
             for f in os.listdir(p):
                 os.remove(os.path.join(p, f))
     subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'unbundle.py'), BUNDLE, ROOT, SOURCES])
+    # every text key in EN + ID, nothing bound outside <x-dc> (the page <title> once showed {{ t.… }})
+    subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'i18n_check.py')])
 
 
 if __name__ == '__main__':
