@@ -693,6 +693,7 @@ class Component extends DCLogic {
     this._key = e => {
       if (e.key === 'Escape' && this.state.cl) { this.closeClaim(false); return; }
       if (!this.state.sel) { if (e.key === 'Escape' && this.state.full && !this.state.checkout) this.setState({ full: false }); return; }
+      if (this.state.optFor) { if (e.key === 'Escape') this.setState({ optFor: null }); return; }
       if (e.key === 'Escape') this.setState({ sel: null }); if (e.key === 'ArrowRight') this.step(1); if (e.key === 'ArrowLeft') this.step(-1); };
     window.addEventListener('keydown', this._key);
     const loop = () => {
@@ -952,11 +953,26 @@ class Component extends DCLogic {
       backToMenu: () => this.setState({ checkout: false, resume: null, full: true, hist: false, sel: null, tab: 'All' }),
       resume: this.state.resume,
       clearCart: () => this.setCart({}),
-      addSel: () => m && this.add(m.id, this.selOpts(m)),
+      // + Order: a product with add-ons opens the add-on sheet first (pick, then "Add to cart"); without add-ons it goes
+      // straight into the cup (developer 2026-11-30: "setelah click add baru pilih add-on nya").
+      addSel: () => { if (!m || !m.available) return; if (m.addons && m.addons.length) this.setState({ optFor: m.id }); else this.add(m.id, this.selOpts(m)); },   // feedback = the button (Add another (n)) + the cart bar, no toast over the filter
+      optOpen: !!(m && this.state.optFor === m.id),
+      optClose: () => this.setState({ optFor: null }),
+      optConfirm: () => { if (!m) return; this.add(m.id, this.selOpts(m)); this.setState({ optFor: null }); },
+      optTitle: m ? m.name : '', optBasePrice: m ? rp(m.price) : '',
+      optConfirmLabel: m ? T('home_add_to_cart_price', { price: rp(m.price + optsPrice(m, this.selOpts(m))) }) : '',
+      optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: m ? 'url("' + this.src(m.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
+      // category filter on top of the product view (same groups as FULL MENU); picking one jumps to its first product
+      vtabs: ['All'].concat([...new Set(this.menuAll().map(x => x.cat))]).map(c => { const on = c === tab;
+        return { label: c === 'All' ? T('home_all') : I18N.cat(c), on,
+          pick: () => { const first = this.menuAll().find(x => c === 'All' || x.cat === c); const keep = m && (c === 'All' || m.cat === c); this.setState({ tab: c, optFor: null, sel: keep ? m.id : (first ? first.id : null) }); },
+          style: { all: 'unset', cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap', minHeight: 36, padding: '0 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999,
+            fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 700, fontSize: 15, letterSpacing: '.04em', textTransform: 'uppercase',
+            background: on ? '#e30a2e' : 'transparent', color: on ? '#fff' : '#3a3a3a', transition: 'background .2s, color .2s' } }; }),
       addSelLabel: !m ? '' : !m.available ? T('home_sold_out') : (this.qtyOf(m.id) ? T('home_add_another', { n: this.qtyOf(m.id) }) : T('home_order_plus')) + ' · ' + rp(m.price + optsPrice(m, this.selOpts(m))),
       hasAddons: !!(m && m.available && m.addons && m.addons.length),
       addonGroups: m ? (m.addons || []).map(g => ({ group: g.group, options: (g.options || []).map(o => { const on = this.selOpts(m).includes(o.id); return { label: o.label + (Number(o.price) ? ' +' + rp(o.price) : ''), pick: () => this.pickOpt(m, g, o.id),
-        style: { all: 'unset', cursor: 'pointer', whiteSpace: 'nowrap', padding: '7px 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, background: on ? '#0d0d0d' : 'rgba(255,255,255,.75)', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.12)') } }; }) })) : [],
+        on, style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 40, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: on ? '#0d0d0d' : '#fff', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; }) })) : [],
       menuLoading: this.state.menu === null && !this.state.menuErr, menuError: !!this.state.menuErr, retryMenu: () => this.loadMenu(),
       // FULL MENU in groups: on "All" one titled group per category (drinks first), otherwise one untitled group.
       menuGroups: (() => { const by = []; for (const x of l) { const k = tab === 'All' ? x.cat : ''; let g = by.find(z => z.key === k); if (!g) by.push(g = { key: k, label: I18N.cat(k), showHead: tab === 'All', items: [] }); g.items.push(this.card(x)); } return by; })(),
@@ -970,7 +986,7 @@ class Component extends DCLogic {
         const n = l.length, s = l.findIndex(x => x.id === sel);
         return l.map((x, j) => {
           let d = ((j - s) % n + n) % n; if (d > n / 2) d -= n;
-          const th = d * 24, show = d !== 0 && Math.abs(d) <= 3;
+          const th = d * 31, show = d !== 0 && Math.abs(d) <= 2;   // wider spacing: side products never cover the main photo
           return { name: x.name, src: this.src(x.imgs[0]), pick: () => this.setState({ sel: x.id }),
             imgStyle: { display: 'block', width: '100%', height: '100%', backgroundImage: `url("${this.src(x.imgs[0])}")`, backgroundSize: 'cover', borderRadius: '22%', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', pointerEvents: 'none' },
             style: { all: 'unset', cursor: 'pointer', position: 'absolute', left: '50%', top: 'calc(44% + 71vmin)', zIndex: 1, boxSizing: 'border-box',
@@ -983,7 +999,7 @@ class Component extends DCLogic {
         });
       })() : [],
       hint: m && m.imgs.length > 1 ? T('home_drag_side') : T('home_drag_move'),
-      close: () => this.setState({ sel: null }), stop: e => e.stopPropagation(),
+      close: () => this.setState({ sel: null, optFor: null }), stop: e => e.stopPropagation(),
       prev: () => this.step(-1), next: () => this.step(1)
     };
   }
