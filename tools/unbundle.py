@@ -85,6 +85,29 @@ if 'rel="preconnect" href="https://www.instagram.com"' not in t:
     mh=re.search(r'<meta name="viewport"[^>]*>',t); t=t[:mh.end()]+PRECONNECT+t[mh.end():]
 if 'admin.20fit.id/api/t/js' not in t:
     t=t.replace('</head>',HEAD_EXTRA+'</head>',1)
+# Static head (English, the default language): link previews (WhatsApp, IG…) and crawlers read these as they are;
+# the page itself updates document.title and <html lang> when the visitor switches language (src/i18n.js).
+# Never put template bindings ({{ … }}) in <head>: it is outside <x-dc> and is never rendered.
+SITE='https://cafe.20fit.id/'
+TITLE='20FIT Cafe — Order Online'
+DESC='Coffee, protein drinks and pastries made by hand at 20FIT Arena, Jakarta. Order and pay online, we call your name when it is ready.'
+HEAD_META=('<meta name="description" content="%s">'
+    '<meta name="theme-color" content="#e30a2e">'
+    '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/icons/favicon.svg">'
+    '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">'
+    '<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">'
+    '<meta property="og:type" content="website"><meta property="og:site_name" content="20FIT Cafe">'
+    '<meta property="og:title" content="%s"><meta property="og:description" content="%s">'
+    '<meta property="og:url" content="%s"><meta property="og:image" content="%sicons/og-image.png">'
+    '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:locale" content="en_US">'
+    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="%s">'
+    '<meta name="twitter:description" content="%s"><meta name="twitter:image" content="%sicons/og-image.png">'
+    # cloak: the raw template in <x-dc> is never painted (the runtime reads it and replaces it with #dc-root)
+    '<style>x-dc{display:none!important}</style>') % (DESC, TITLE, DESC, SITE, SITE, TITLE, DESC, SITE)
+if 'property="og:title"' not in t:
+    mt2=re.search(r'</title>',t); t=t[:mt2.end()]+HEAD_META+t[mt2.end():]
+t=re.sub(r'<html(?![^>]*\blang=)([^>]*)>',r'<html lang="en"\1>',t,count=1)
+assert not re.search(r'\{\{', t[:t.find('<x-dc>')].split('<body')[0].replace('data-dc-','')), 'template binding in <head>'
 # First paint: charset/viewport first, and external scripts deferred (same order, run after parsing) so the
 # skeleton above paints immediately instead of waiting for ~1MB of JavaScript to download.
 metas=''

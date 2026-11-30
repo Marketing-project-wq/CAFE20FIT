@@ -101,4 +101,5 @@ I18N.add('id', {
   "cat.Hybrid": "Hybrid",
   "cat.Smoothies": "Smoothies",
   "cat.Chia": "Chia",
+  meta_title: "20FIT Cafe — Pesan Online",
 });
