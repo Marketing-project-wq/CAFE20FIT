@@ -701,11 +701,20 @@ class Component extends DCLogic {
       if (o.payment_status === 'paid') this.paidNow(o);
     }).catch(e => this.setState({ checking: false, lastCheck: Date.now(), err: msgOf(e, 'co_err_check_pay') }));
   }
-  // Paid: show PAYMENT RECEIVED, empty the cart (everywhere), forget the open payment, clean the URL.
+  // Paid: empty the cart (everywhere), forget the open payment and go straight to the order status page
+  // (#order/{CODE}, drawn by the page: onOrderPaid closes FULL MENU / cart / this checkout and replaces the URL, so
+  // Back never returns to the payment / QR screen). Without onOrderPaid: the old PAYMENT RECEIVED screen here.
   paidNow(o) {
     clearInterval(this._qi); clearTimeout(this._3t);
     if (!this._clearedFor || this._clearedFor !== this.state.code) { this._clearedFor = this.state.code; API().cartSet({}); }
-    API().payOpenClear(this.state.code); this.setPayUrl(null);
+    API().payOpenClear(this.state.code);
+    if (this.props.onOrderPaid && this.state.mode !== 'venue' && this.state.code) {
+      if (this._handedOff) return; this._handedOff = true;
+      this.stopLive(); this._closing = true;  // the page unmounts us; our popstate handler must not run finish()
+      this.props.onOrderPaid({ code: this.state.code, token: this.state.token });
+      return;
+    }
+    this.setPayUrl(null);
     this.setState({ step: 'done', live: o || this.state.live });
   }
   // Expired / cancelled order: same order still open → a new QR / VA on it; otherwise back to the cart (still there)

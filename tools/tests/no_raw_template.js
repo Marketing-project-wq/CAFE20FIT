@@ -9,7 +9,7 @@
  */
 const { chromium } = require('playwright');
 const URL = process.argv[2] || 'http://127.0.0.1:8090/';
-const RAW = /\{\{|\}\}|\b(?:home|co|api|st|meta)_[a-z0-9]+(?:_[a-z0-9]+)*\b|\bt\.[a-z]+_[a-z0-9_]+/;
+const RAW = /\{\{|\}\}|\b(?:home|co|api|st|os|meta)_[a-z0-9]+(?:_[a-z0-9]+)*\b|\bt\.[a-z]+_[a-z0-9_]+/;
 const problems = [];
 const fakeOrder = { code: 'CAFE-TEST1', type: 'pickup', order_origin: 'table', table_label: 'Meja 7', status: 'ready', payment_status: 'paid', payment_method: 'qris',
   customer_name: 'Rani', total: 34000, subtotal: 34000, created_at: new Date().toISOString(), queue_code: 'A23', items: [{ name: 'Shakerato', qty: 1, subtotal: 34000 }] };
