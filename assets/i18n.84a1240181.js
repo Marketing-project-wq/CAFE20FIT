@@ -41,7 +41,9 @@
   function add(lang, entries) { var d = dict[lang] || (dict[lang] = {}); for (var k in entries) d[k] = entries[k]; cache = {}; if ('meta_title' in entries) head(); }
   // Category label: POS category names stay as they are unless a translation exists ('cat.Food' → MAKANAN).
   function cat(name, lang) { var k = 'cat.' + name; var L = lang || cur; return dict[L][k] != null ? dict[L][k] : (dict.en[k] != null ? dict.en[k] : name); }
-  window.I18N = { lang: function () { return cur; }, set: set, t: t, table: table, add: add, cat: cat, dict: dict };
+  // Add-on group / option names come from the backend (some in Indonesian): 'addon.<name>' keys, else unchanged.
+  function addon(name, lang) { var k = 'addon.' + name; var L = lang || cur; return dict[L][k] != null ? dict[L][k] : (dict.en[k] != null ? dict.en[k] : name); }
+  window.I18N = { lang: function () { return cur; }, set: set, t: t, table: table, add: add, cat: cat, addon: addon, dict: dict };
   window.T = t;
   // <html lang> + tab title follow the language (the static <title> in index.html is the English one)
   function head() {

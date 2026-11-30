@@ -105,4 +105,8 @@ I18N.add('id', {
   home_add_to_cart_price: "Tambah ke keranjang · {price}",
   home_choose_options: "Pilih opsi",
   home_categories: "Kategori",
+  // add-on names from the backend (I18N.addon)
+  "addon.Pilihan Susu": "Pilihan Susu",
+  "addon.Fresh Milk (Default)": "Fresh Milk (Default)",
+  "addon.No Syrup (Default)": "No Syrup (Default)",
 });

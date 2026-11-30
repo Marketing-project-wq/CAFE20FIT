@@ -319,13 +319,21 @@ class Component extends DCLogic {
     if (this._dayAcc >= 4200) { const i = this.state.dayI || 0; this.scrollDayTo(i >= n - 1 ? 0 : i + 1, false); }
   }
   // '+ Add' from the story: same cart as the menu, with the product thumbnail flying to the cart bar
+  // + Add anywhere (FULL MENU card, story picks, product view): a product with add-ons opens the add-on sheet first
+  // (developer 2026-11-30: customize from the menu page too); without add-ons it goes straight into the cup.
+  addFlow(m, then) {
+    if (!m || !m.available) return;
+    if (m.addons && m.addons.length) { this._optThen = then || null; this.setState({ optFor: m.id }); return; }
+    this.add(m.id, this.selOpts(m)); if (then) then();
+  }
   storyAdd(m, chapter, e) {
     if (!m || !m.available) return;
+    if (m.addons && m.addons.length) { this.addFlow(m, () => { TRACK('story_add_to_cart', { chapter, item_name: m.name, price: m.price }); this.bumpCart(); }); return; }
     const from = e && e.currentTarget && e.currentTarget.closest('[data-fly]'), img = from && from.querySelector('img');
     this.add(m.id);
     TRACK('story_add_to_cart', { chapter, item_name: m.name, price: m.price });
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const bump = () => { const bar = document.querySelector('[data-cartbar]'); if (bar && bar.animate) bar.animate([{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.08)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
+    const bump = () => this.bumpCart();
     if (!img || reduce || !img.animate) { setTimeout(bump, 60); return; }
     const r = img.getBoundingClientRect(), ghost = img.cloneNode();
     Object.assign(ghost.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, zIndex: 90, borderRadius: '16px', objectFit: 'cover', pointerEvents: 'none', boxShadow: '0 16px 40px rgba(13,13,13,.25)' });
@@ -404,7 +412,7 @@ class Component extends DCLogic {
   price(m) { return m ? m.price : 0; }
   // One product card of the FULL MENU (price, add / stepper, photo).
   card(x) {
-    return ({ ...x, cat: I18N.cat(x.cat), nameWrap: String(x.name).replace(/\//g, '/\u200b'), priceFmt: rp(this.price(x)), add: () => this.add(x.id), soldOut: !x.available, addLabel: !x.available ? T('home_sold_out') : T('home_add'),
+    return ({ ...x, cat: I18N.cat(x.cat), nameWrap: String(x.name).replace(/\//g, '/\u200b'), priceFmt: rp(this.price(x)), add: () => this.addFlow(x), soldOut: !x.available, addLabel: !x.available ? T('home_sold_out') : T('home_add'),
         // card stepper: [ − ] qty [ + ] once the item is in the cart (qty = all its lines), "+ Add" otherwise
         qty: this.qtyOf(x.id), noQty: !x.available || !this.qtyOf(x.id), hasQty: !!x.available && this.qtyOf(x.id) > 0, dec: () => this.dec(x.id),
         decLabel: T('home_remove_one', { name: x.name }), incLabel: T('home_add_one', { name: x.name }),
@@ -691,9 +699,9 @@ class Component extends DCLogic {
     setTimeout(() => { const dt = this.dayTrack.current; if (dt) { this._dayScroll = () => { if (this._dayScrollRaf) return; this._dayScrollRaf = requestAnimationFrame(() => { this._dayScrollRaf = 0; this.daySync(); }); }; dt.addEventListener('scroll', this._dayScroll, { passive: true }); this.setupDayDrag(); this.daySync(); } }, 600);
     this._dayTimer = setInterval(() => { try { this.dayAutoTick(performance.now()); } catch (e) {} }, 33);
     this._key = e => {
+      if (this.state.optFor) { if (e.key === 'Escape') { this._optThen = null; this.setState({ optFor: null }); } return; }
       if (e.key === 'Escape' && this.state.cl) { this.closeClaim(false); return; }
       if (!this.state.sel) { if (e.key === 'Escape' && this.state.full && !this.state.checkout) this.setState({ full: false }); return; }
-      if (this.state.optFor) { if (e.key === 'Escape') this.setState({ optFor: null }); return; }
       if (e.key === 'Escape') this.setState({ sel: null }); if (e.key === 'ArrowRight') this.step(1); if (e.key === 'ArrowLeft') this.step(-1); };
     window.addEventListener('keydown', this._key);
     const loop = () => {
@@ -733,6 +741,24 @@ class Component extends DCLogic {
     );
   }
 
+  optVals() {
+    const o = this.state.optFor ? this.byId(this.state.optFor) : null;
+    const close = () => { this._optThen = null; this.setState({ optFor: null }); };
+    return {
+      optOpen: !!o, optClose: close, optStop: e => e.stopPropagation(),
+      optConfirm: () => { if (!o) return; this.add(o.id, this.selOpts(o)); const then = this._optThen; close(); if (then) then(); },
+      optTitle: o ? o.name : '', optBasePrice: o ? rp(o.price) : '',
+      optConfirmLabel: o ? T('home_add_to_cart_price', { price: rp(o.price + optsPrice(o, this.selOpts(o))) }) : '',
+      optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: o ? 'url("' + this.src(o.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
+      optGroups: o ? (o.addons || []).map(g => ({ group: I18N.addon(g.group), options: (g.options || []).map(op => { const on = this.selOpts(o).includes(op.id);
+        return { label: I18N.addon(op.label) + (Number(op.price) ? ' +' + rp(op.price) : ''), on, pick: () => this.pickOpt(o, g, op.id),
+          style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 40, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: on ? '#0d0d0d' : '#fff', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; }) })) : [],
+    };
+  }
+  bumpCart() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => { const bar = document.querySelector('[data-cartbar]'); if (bar && bar.animate && !reduce) bar.animate([{ transform: 'translateX(-50%) scale(1)' }, { transform: 'translateX(-50%) scale(1.08)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 380, easing: 'ease-out' }); }, 60);
+  }
   langBtn(on) { return { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minWidth: 40, height: 36, padding: '0 10px', borderRadius: 999, display: 'grid', placeItems: 'center', fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: on ? 700 : 500, letterSpacing: '.08em', background: on ? '#0d0d0d' : 'transparent', color: on ? '#fff' : '#6a6a6a', transition: 'background .2s, color .2s' }; }
   addStyle(ok, small) {
     return small
@@ -955,13 +981,9 @@ class Component extends DCLogic {
       clearCart: () => this.setCart({}),
       // + Order: a product with add-ons opens the add-on sheet first (pick, then "Add to cart"); without add-ons it goes
       // straight into the cup (developer 2026-11-30: "setelah click add baru pilih add-on nya").
-      addSel: () => { if (!m || !m.available) return; if (m.addons && m.addons.length) this.setState({ optFor: m.id }); else this.add(m.id, this.selOpts(m)); },   // feedback = the button (Add another (n)) + the cart bar, no toast over the filter
-      optOpen: !!(m && this.state.optFor === m.id),
-      optClose: () => this.setState({ optFor: null }),
-      optConfirm: () => { if (!m) return; this.add(m.id, this.selOpts(m)); this.setState({ optFor: null }); },
-      optTitle: m ? m.name : '', optBasePrice: m ? rp(m.price) : '',
-      optConfirmLabel: m ? T('home_add_to_cart_price', { price: rp(m.price + optsPrice(m, this.selOpts(m))) }) : '',
-      optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: m ? 'url("' + this.src(m.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
+      addSel: () => this.addFlow(m),
+      // add-on sheet (page level: product view, FULL MENU, story picks) for the product in state.optFor
+      ...this.optVals(),   // feedback = the button (Add another (n)) + the cart bar, no toast over the filter
       // category filter on top of the product view (same groups as FULL MENU); picking one jumps to its first product
       vtabs: ['All'].concat([...new Set(this.menuAll().map(x => x.cat))]).map(c => { const on = c === tab;
         return { label: c === 'All' ? T('home_all') : I18N.cat(c), on,

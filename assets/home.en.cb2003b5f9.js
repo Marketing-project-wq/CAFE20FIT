@@ -105,4 +105,8 @@ I18N.add('en', {
   home_add_to_cart_price: "Add to cart · {price}",
   home_choose_options: "Choose your options",
   home_categories: "Categories",
+  // add-on names from the backend (I18N.addon)
+  "addon.Pilihan Susu": "Milk",
+  "addon.Fresh Milk (Default)": "Fresh Milk (Default)",
+  "addon.No Syrup (Default)": "No Syrup (Default)",
 });
