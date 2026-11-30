@@ -81,3 +81,6 @@ To find an id: `curl -s -X POST https://cpvzwqptzcxnwzfzgrmt.supabase.co/rest/v1
 - `node tools/tests/no_raw_template.js` (with `python3 -m http.server 8090 --bind 127.0.0.1`) opens landing, FULL MENU, cart and history in EN and ID.
   - It fails on `{{`, `}}`, key names, or a title / `<html lang>` that does not follow the language.
 - A key missing at run time renders empty plus a console warning, never the key name.
+- Messages from the server (Supabase RPC errors, admin.20fit.id payment API: stock, voucher, payment, table…) are
+  written in Indonesian. In EN mode `cafe-api.js` (`SERVER_MSG` → keys `srv_*` in `src/i18n/srv.*.js`) shows the
+  English version; ID mode shows the server text unchanged; an unknown message stays as it is.
