@@ -29,11 +29,76 @@
   function on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); return function () { listeners[ev] = (listeners[ev] || []).filter(function (f) { return f !== fn; }); }; }
   function emit(ev, data) { (listeners[ev] || []).slice().forEach(function (fn) { try { fn(data); } catch (e) { console.error(e); } }); }
 
+  // Indonesian server messages → the visitor's language (EN default). Unknown messages stay as they are.
+  var SERVER_MSG = [
+    [/^Order tidak ditemukan$/, "srv_order_nf"],
+    [/^Terlalu banyak percobaan\. Coba lagi dalam 10 menit\.$/, "srv_too_many"],
+    [/^Nomor WhatsApp tidak valid$/, "srv_wa_invalid"],
+    [/^Nomor WhatsApp harus diawali 62$/, "srv_wa_62"],
+    [/^Nama wajib diisi$/, "srv_name_req"],
+    [/^Meja tidak ditemukan$/, "srv_table_nf"],
+    [/^Meja tidak tersedia$/, "srv_table_na"],
+    [/^Meja (.+) sedang dipakai tamu lain$/, "srv_table_used"],
+    [/^Terlalu banyak item$/, "srv_too_many_items"],
+    [/^Jumlah item tidak valid$/, "srv_qty_invalid"],
+    [/^Keranjang kosong$/, "srv_cart_empty"],
+    [/^Menu tidak tersedia: (.+)$/, "srv_item_na_name"],
+    [/^Menu tidak tersedia$/, "srv_item_na"],
+    [/^Menu tidak ditemukan$/, "srv_item_nf"],
+    [/^Add-on tidak valid$/, "srv_addon_invalid"],
+    [/^Add-on tidak berlaku untuk (.+)$/, "srv_addon_na"],
+    [/^Pilih satu opsi per grup add-on$/, "srv_addon_one"],
+    [/^Online ordering sedang ditutup$/, "srv_closed"],
+    [/^Metode pembayaran tidak valid$/, "srv_method_invalid"],
+    [/^Order belum dibayar$/, "srv_not_paid"],
+    [/^Order ini tidak menunggu pembayaran$/, "srv_not_waiting_pay"],
+    [/^Order ini sudah dibayar$/, "srv_already_paid"],
+    [/^Rating harus 1–5$/, "srv_rating_range"],
+    [/^Rating hanya untuk order yang sudah dibayar$/, "srv_rating_paid"],
+    [/^Tanggal acara tidak valid$/, "srv_event_date"],
+    [/^Tanggal \/ jam booking tidak valid$/, "srv_booking_time"],
+    [/^Tanggal, jam mulai, dan jam selesai wajib diisi$/, "srv_booking_req"],
+    [/^Slot (penuh|tidak tersedia)$/, "srv_slot_full"],
+    [/^Jumlah orang tidak valid$/, "srv_pax_invalid"],
+    [/^Pembayaran cafe belum dikonfigurasi$/, "srv_pay_off"],
+    [/^QRIS sedang tidak bisa dibuat, coba lagi sebentar lagi$/, "srv_qris_down"],
+    [/^VA (.+) sedang tidak tersedia, coba bank lain$/, "srv_va_down"],
+    [/^Nomor OVO tidak valid, contoh 0812xxxxxxx$/, "srv_ovo_invalid_ex"],
+    [/^Nomor OVO tidak valid$/, "srv_ovo_invalid"],
+    [/^OVO sedang tidak bisa dipakai, coba QRIS$/, "srv_ovo_down"],
+    [/^Pembayaran kartu belum aktif, pilih metode lain$/, "srv_card_off"],
+    [/^Total order terlalu kecil untuk dibayar online$/, "srv_too_small"],
+    [/^Pilih bank untuk virtual account$/, "srv_va_pick"],
+    [/^Data kartu tidak valid, coba lagi$/, "srv_card_data"],
+    [/^CVV salah\. Cek lagi 3 digit di belakang kartu\.$/, "srv_card_cvv"],
+    [/^Kartu ditolak bank\. Coba kartu lain atau QRIS\.$/, "srv_card_declined"],
+    [/^Saldo \/ limit kartu tidak cukup\.$/, "srv_card_funds"],
+    [/^Kartu sudah kedaluwarsa\.$/, "srv_card_expired"],
+    [/^Pembayaran diblokir sistem keamanan\. Tunggu sebentar atau pakai QRIS\.$/, "srv_card_fraud"],
+    [/^Verifikasi OTP gagal\. Coba lagi\.$/, "srv_card_otp"],
+    [/^Bank penerbit kartu sedang gangguan\. Coba lagi nanti atau pakai QRIS\.$/, "srv_card_issuer"],
+    [/^Pembayaran kartu gagal diproses\. Coba lagi atau pakai QRIS\.$/, "srv_card_proc"],
+    [/^Pembayaran kartu gagal\. Coba lagi atau pakai QRIS\.$/, "srv_card_failed"],
+    [/^Maaf, (.+) sedang habis$/, "srv_sold_out"],
+    [/^Maaf, (.+) tinggal (\d+)$/, "srv_stock_left"],
+    [/^Order Grab & Go dibayar langsung di cafe, bukan online$/, "srv_grab_pay"],
+    [/^Kode voucher tidak berlaku$/, "srv_voucher_invalid"]
+  ];
+  function srvMsg(msg) {
+    var m = String(msg == null ? '' : msg).trim();
+    if (L() === 'id') return m;
+    for (var i = 0; i < SERVER_MSG.length; i++) {
+      var r = SERVER_MSG[i][0].exec(m);
+      if (r) { var v = {}; for (var j = 1; j < r.length; j++) v[j] = r[j]; var t = tr(SERVER_MSG[i][1], v); return t || m; }
+    }
+    return m;
+  }
+
   // ---------- RPC ----------
   // Rejects with an Error whose message is the server's message.
   function rpc(name, args) {
     return sb().rpc(name, args || {}).then(function (res) {
-      if (res.error) { var err = new Error(res.error.message || tr('api_err_generic')); err.code = res.error.code; throw err; }
+      if (res.error) { var err = new Error(res.error.message ? srvMsg(res.error.message) : tr('api_err_generic')); err.code = res.error.code; throw err; }
       return res.data;
     });
   }
@@ -42,7 +107,7 @@
     var opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method: 'GET' };
     return fetch(PAY_API + path, opts).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) { var err = new Error(j.error || tr('api_err_retry')); err.status = r.status; throw err; }
+        if (!r.ok) { var err = new Error(j.error ? srvMsg(j.error) : tr('api_err_retry')); err.status = r.status; throw err; }
         return j;
       });
     }, function () { throw new Error(tr('api_err_offline')); });
@@ -300,6 +365,6 @@
     createOrder: createOrder, pay: pay, card: card, payStatus: payStatus, createVenue: createVenue, addVenueRefreshment: addVenueRefreshment, getOrder: getOrder, getMyOrders: getMyOrders,
     findOrder: findOrder, arrived: arrived, rate: rate, slotAvailability: slotAvailability, checkPromo: checkPromo, checkVoucher: checkVoucher, cancelMyOrder: cancelMyOrder, watch: watch,
     rp: rp, time: time, dateTime: dateTime, dayLabel: dayLabel, ymd: ymd, optionsText: optionsText,
-    KIND: KIND, methodLabel: methodLabel, SESSION: SESSION, orderLang: orderLang, status: status, pillStyle: pillStyle, trackSteps: trackSteps, qrSvg: qrSvg
+    KIND: KIND, methodLabel: methodLabel, SESSION: SESSION, orderLang: orderLang, srvMsg: srvMsg, status: status, pillStyle: pillStyle, trackSteps: trackSteps, qrSvg: qrSvg
   };
 })();
