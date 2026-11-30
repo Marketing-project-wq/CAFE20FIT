@@ -102,4 +102,7 @@ I18N.add('id', {
   "cat.Smoothies": "Smoothies",
   "cat.Chia": "Chia",
   meta_title: "20FIT Cafe — Pesan Online",
+  home_add_to_cart_price: "Tambah ke keranjang · {price}",
+  home_choose_options: "Pilih opsi",
+  home_categories: "Kategori",
 });

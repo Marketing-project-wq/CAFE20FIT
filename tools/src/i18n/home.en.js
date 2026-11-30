@@ -102,4 +102,7 @@ I18N.add('en', {
   "cat.Smoothies": "Smoothies",
   "cat.Chia": "Chia",
   meta_title: "20FIT Cafe — Order Online",
+  home_add_to_cart_price: "Add to cart · {price}",
+  home_choose_options: "Choose your options",
+  home_categories: "Categories",
 });
