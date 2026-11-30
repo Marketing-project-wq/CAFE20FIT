@@ -217,8 +217,12 @@
         if (g) {
           it.pos_options = true;
           it.addons = g.filter(function (x) { return x && Array.isArray(x.options) && x.options.length; }).map(function (x) {
-            return { group: x.group, show_if: x.show_if && x.show_if.group ? x.show_if : null, optional: !x['default'],
-              options: x.options.map(function (o) { return { id: o.id, label: o.label, price: Number(o.price) || 0, 'default': !!x['default'] && o.label === x['default'] }; }) };
+            // meta = how the till shows this group (POS MenuOptions::webAllowlist): kind, title {en,id}, names {label:
+            // {en, id, en_line, id_line}}, required, sold_out [labels]. The website renders only that, nothing of its own.
+            var meta = x.meta && typeof x.meta === 'object' ? x.meta : {};
+            return { group: x.group, show_if: x.show_if && x.show_if.group ? x.show_if : null, optional: !x['default'], kind: meta.kind || null,
+              title: meta.title || null, names: meta.names || null, required: meta.required === true, sold_out: Array.isArray(meta.sold_out) ? meta.sold_out : [],
+              options: x.options.map(function (o) { return { id: o.id, label: o.label, price: Number(o.price) || 0, 'default': !!x['default'] && o.label === x['default'], sold_out: Array.isArray(meta.sold_out) && meta.sold_out.indexOf(o.label) >= 0 }; }) };
           });
         }
       });

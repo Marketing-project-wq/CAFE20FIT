@@ -189,15 +189,24 @@ const toItem = it => ({ id: it.id, name: it.name, cat: catOf(it.category), price
 // condition holds (Ice Level only when Temperature = Iced); an optional group (Extra Shot) has no default.
 const grpOn = (m, g, opts) => { if (!g.show_if) return true; const c = (m.addons || []).find(x => x.group === g.show_if.group); if (!c) return false; const o = (c.options || []).find(x => (opts || []).includes(x.id)) || (c.options || []).find(x => x.default); return !!o && o.label === g.show_if.label; };
 // Valid, complete selection: unknown ids dropped, missing single-choice groups get their default, hidden groups emptied.
-const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const o = (g.options || []).find(x => want.includes(x.id)) || (g.options || []).find(x => x.default); if (o) out.push(o.id); });
+const normOpts = (m, opts) => { const want = opts || [], out = []; (m.addons || []).forEach(g => { const ok = (g.options || []).filter(x => !x.sold_out); const o = ok.find(x => want.includes(x.id)) || ok.find(x => x.default); if (o) out.push(o.id); });
   return out.filter(id => { const g = (m.addons || []).find(x => (x.options || []).some(o => o.id === id)); return g && grpOn(m, g, out); }).sort(); };
 const defaultOpts = m => normOpts(m, []);
 const lineKey = (id, opts, note) => id + (opts && opts.length ? '~' + opts.slice().sort().join(',') : '') + (note ? '~n:' + String(note).trim().toLowerCase() : '');
 const optsPrice = (m, opts) => (m.addons || []).reduce((a, g) => a + (g.options || []).filter(o => (opts || []).includes(o.id)).reduce((b, o) => b + (Number(o.price) || 0), 0), 0);
-// "Iced · Less ice · Oat Milk (+Rp13.200)" — defaults left out (Temperature always shown when there is a choice).
-const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature') ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
-// What goes to the server: only real choices (a default is what the barista makes anyway), Temperature always.
-const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && (!o.default || g.group === 'Temperature' || !m.pos_options) ? o.id : null; }).filter(Boolean);
+// Words of the till (POS names, website language): the chip ("Sedikit") and the cart / receipt line ("Es sedikit").
+const optName = (g, o) => (g.names && g.names[o.label] ? g.names[o.label][I18N.lang()] || g.names[o.label].en || o.label : I18N.addon(o.label));
+const optLine = (g, o) => (g.names && g.names[o.label] ? g.names[o.label][I18N.lang() + '_line'] || g.names[o.label].en_line || o.label : I18N.addon(o.label));
+// Regular milk is no add-on at the till (not stored, not on its label); everything else chosen is, like a till sale.
+const isPlainMilk = (g, o) => g.kind === 'milk' && o.default;
+// Cart / confirm / order line: the till's label words, paid options with their price ("Dingin · Es sedikit · Susu: Oat
+// Milk (+Rp13.200) · +Extra Shot (+Rp11.000)"). Products not managed by the POS: non-default labels as before.
+const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); if (!o) return null;
+  if (m.pos_options) return isPlainMilk(g, o) ? null : optLine(g, o) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '');
+  return !o.default ? I18N.addon(o.label) + (Number(o.price) ? ' (+' + rp(o.price) + ')' : '') : null; }).filter(Boolean).join(' · ');
+// What goes to the server: every choice the till would store (POS products: all but Regular milk), so a web sale reads
+// exactly like a till sale in the POS, on the kitchen ticket and the receipts.
+const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !(m.pos_options && isPlainMilk(g, o)) ? o.id : null; }).filter(Boolean);
 // Hero chips (StoryConfig.needs) and the product card under the hero (StoryConfig.heroPicks, by web menu id).
 const NEEDS = () => (window.StoryConfig || {}).needs || ['Fresh', 'Fueling', 'Light energy'];
 const MENU_CACHE = '20fit-menu-cache-v1';
@@ -534,7 +543,7 @@ class Component extends DCLogic {
     Object.keys(c).forEach(k => {
       const l = c[k], m = this.byId(l.id);
       if (!m) { next[k] = l; return; }
-      const valid = new Set((m.addons || []).flatMap(g => (g.options || []).map(o => o.id)));
+      const valid = new Set((m.addons || []).flatMap(g => (g.options || []).filter(o => !o.sold_out).map(o => o.id)));
       const kept = (l.opts || []).filter(id => valid.has(id));
       const o = normOpts(m, kept);
       if (kept.length < (l.opts || []).length || kept.some(id => !o.includes(id))) dropped = true;
@@ -1174,12 +1183,19 @@ class Component extends DCLogic {
     const sel = o ? this.selOpts(o) : [], note = o ? String((this.state.pickNote || {})[o.id] || '') : '';
     const desc = o ? (I18N.lang() === 'id' ? (o.descId || o.descEn) : (o.descEn || o.descId)) || '' : '';
     const groups = o ? (o.addons || []).filter(g => grpOn(o, g, sel)) : [];
+    // Sections as on the till (MenuOptionsModal): one per group, all add-ons (kind addon) together as tick boxes.
+    const sections = [];
+    groups.forEach(g => { if (g.kind === 'addon') { let sec = sections.find(x => x.addon); if (!sec) sections.push(sec = { addon: true, items: [] }); sec.items.push(g); } else sections.push({ items: [g] }); });
+    const secTitle = sec => { const g = sec.items[0]; return g.title ? (g.title[I18N.lang()] || g.title.en) : I18N.addon(g.group); };
+    const secReq = sec => (o && o.pos_options ? sec.items[0].required : !sec.items[0].optional && !sec.addon);
+    const missing = sections.some(sec => secReq(sec) && !sec.items.some(g => (g.options || []).some(op => sel.includes(op.id))));
     // small facts from the POS data only (never guessed): coffee category, a milk choice
     const tags = o ? [/coffee/i.test(o.cat) ? T('home_tag_coffee') : null, groups.some(g => g.group === 'Milk') ? T('home_tag_milk') : null].filter(Boolean) : [];
     return {
       optOpen: !!o, optClose: close, optStop: e => e.stopPropagation(),
+      optMissing: missing,
       optConfirm: () => {
-        if (!o) return;
+        if (!o || missing) return;
         if (edit) { this.saveLine(edit, o); close(); return; }
         this.add(o.id, sel, note); this.setState(s => ({ pickNote: { ...(s.pickNote || {}), [o.id]: '' } }));
         const then = this._optThen; close(); if (then) then();
@@ -1190,11 +1206,12 @@ class Component extends DCLogic {
       optNoteCount: note.length + '/100',
       // over the checkout when a cart line is edited there
       optBgStyle: { position: 'fixed', inset: 0, zIndex: edit ? 140 : 72, background: 'rgba(13,13,13,.45)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', animation: 'pFade .2s ease' },
-      optConfirmLabel: o ? T(edit ? 'home_save_changes_price' : 'home_add_to_cart_price', { price: rp(o.price + optsPrice(o, sel)) }) : '',
+      optConfirmLabel: !o ? '' : missing ? T('home_choose_required') : T(edit ? 'home_save_changes_price' : 'home_add_to_cart_price', { price: rp(o.price + optsPrice(o, sel)) }),
+      optConfirmStyle: { all: 'unset', cursor: missing ? 'not-allowed' : 'pointer', boxSizing: 'border-box', width: '100%', minHeight: 54, padding: '0 20px', borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', background: missing ? '#c9c7c2' : '#e30a2e', color: '#fff', fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 800, fontSize: 19, letterSpacing: '.04em', textTransform: 'uppercase' },
       optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: o ? 'url("' + this.src(o.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
-      optGroups: groups.map(g => ({ group: I18N.addon(g.group) + (g.optional ? ' · ' + T('home_optional') : ''), options: (g.options || []).map(op => { const on = sel.includes(op.id);
-        return { label: I18N.addon(op.label) + (Number(op.price) ? ' +' + rp(op.price) : ''), on, pick: () => this.pickOpt(o, g, op.id),
-          style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 44, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: on ? '#0d0d0d' : '#fff', color: on ? '#fff' : '#0d0d0d', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; }) })),
+      optGroups: sections.map(sec => ({ group: secTitle(sec) + ' · ' + T(secReq(sec) ? 'home_required' : 'home_optional'), options: sec.items.flatMap(g => (g.options || []).map(op => { const on = sel.includes(op.id), off = !!op.sold_out;
+        return { label: optName(g, op) + (off ? ' · ' + T('home_sold_out') : Number(op.price) ? ' +' + rp(op.price) : ''), on, off, pick: () => { if (!off) this.pickOpt(o, g, op.id); },
+          style: { all: 'unset', cursor: off ? 'not-allowed' : 'pointer', boxSizing: 'border-box', minHeight: 44, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: off ? '#f1f0ed' : on ? '#0d0d0d' : '#fff', color: off ? '#9a9893' : on ? '#fff' : '#0d0d0d', textDecoration: off ? 'line-through' : 'none', border: '1px solid ' + (off ? 'rgba(13,13,13,.06)' : on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; })) })),
     };
   }
   bumpCart() {

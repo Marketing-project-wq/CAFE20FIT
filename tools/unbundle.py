@@ -106,6 +106,11 @@ HEAD_META=('<meta name="description" content="%s">'
     '<style>x-dc{display:none!important}</style>') % (DESC, TITLE, DESC, SITE, SITE, TITLE, DESC, SITE)
 if 'property="og:title"' not in t:
     mt2=re.search(r'</title>',t); t=t[:mt2.end()]+HEAD_META+t[mt2.end():]
+# 20FIT logo lock (developer 2026-11-30: "logo di hardcode … logo enggak akan berubah"): the header logo is always the
+# plain 2●FIT mark on the glass header, never a box, whatever other styles say (a checkout rule once gave it a white box).
+LOGO_LOCK='<style id="fx-logo-lock">.fx-header .fx-logo{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;border-radius:0!important;width:auto!important;height:auto!important;outline:0!important}</style>'
+mh=re.search(r'</head>',t,re.I); assert mh, 'no </head>'
+t=t[:mh.start()]+LOGO_LOCK+t[mh.start():]
 t=re.sub(r'<html(?![^>]*\blang=)([^>]*)>',r'<html lang="en"\1>',t,count=1)
 assert not re.search(r'\{\{', t[:t.find('<x-dc>')].split('<body')[0].replace('data-dc-','')), 'template binding in <head>'
 # First paint: charset/viewport first, and external scripts deferred (same order, run after parsing) so the
