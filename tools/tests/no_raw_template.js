@@ -43,6 +43,8 @@ async function check(p, where, lang) {
       await check(p, vp + ' full menu', lang);
       const add = p.locator('[role="dialog"] button').filter({ hasText: /^\s*\+\s*(add|tambah)\s*$/i }).first();
       if (await add.count()) { await add.click({ timeout: 8000 }); await p.waitForTimeout(800); }
+      // a product with add-ons opens the add-on sheet first: check it, then Add to cart
+      if (await p.locator('.fx-optsheet').count()) { await check(p, vp + ' add-on sheet', lang); await p.locator('.fx-optsheet button').last().click(); await p.waitForTimeout(800); }
       const co = p.locator('button, [role="button"], a').filter({ hasText: /checkout ›/i }).last();
       if (await co.count()) { await co.click({ timeout: 8000, force: true }); await p.waitForTimeout(2000); await check(p, vp + ' cart', lang); }
       else problems.push(`${lang} ${vp}: could not open the cart`);
