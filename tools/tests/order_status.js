@@ -48,6 +48,8 @@ async function fake(page) {
     const err = m => r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: m, details: null, hint: null }) });
     const get = () => { const o = orders[String(b.p_code || '').toUpperCase()]; return o && o.token === b.p_token ? o : null; };
     if (name === 'cafe_get_order') { const o = get(); return o ? json(pub(o)) : err('Order tidak ditemukan'); }
+    // place in the barista queue (cafe_order_queue_position): 2 ahead, ±12 min while in the queue
+    if (name === 'cafe_order_queue_position') { const o = get(); return json(o ? { ok: true, status: o.status, orders_ahead: o.status === 'accepted' ? 2 : o.status === 'preparing' ? 0 : null, eta_minutes: o.status === 'accepted' ? 12 : o.status === 'preparing' ? 4 : null } : { ok: false }); }
     if (name === 'cafe_order_queue_info') { const o = get(); return json(o ? { ok: true, status: o.status, order_origin: o.order_origin, queue_code: o.queue_code, table_label: o.table_label, queued_at: o.queued_at, close_time: '21:00', claimable: o.status === 'waiting_claim' } : { ok: false }); }
     if (name === 'cafe_get_my_orders') return json((b.p_refs || []).map(x => orders[x.code] && orders[x.code].token === x.token ? pub(orders[x.code]) : null).filter(Boolean).sort((a, c) => (a.created_at < c.created_at ? 1 : -1)));
     if (name === 'cafe_order_set_origin') { const o = get(); if (o) Object.assign(o, b.p_table_token ? { order_origin: 'table', table_label: 'Meja 7' } : { order_origin: 'grab' }); return json({ ok: true }); }
@@ -138,6 +140,9 @@ async function payFlow(p, lines) {
     let t = await osText(p);
     ok(/dine-in · table 7/i.test(t), 'type "DINE-IN · TABLE 7"');
     ok(/#A23/.test(t) && /your order is in the queue/i.test(t), 'IN QUEUE + queue code #A23');
+    await waitFor(p, () => /2 orders ahead of you/i.test((document.querySelector('.fx-os') || {}).innerText || ''), null, 12000, 'orders ahead');
+    t = await p.evaluate(() => (document.querySelector('.fx-os') || {}).innerText || '');
+    ok(/2 orders ahead of you/i.test(t) && /±12 min/i.test(t), 'IN QUEUE shows "2 orders ahead of you" + "Estimated ±12 min"');
     ok(/self service/i.test(t), 'SELF SERVICE box');
     ok(/paid[\s\S]*in queue[\s\S]*being made[\s\S]*ready[\s\S]*completed/i.test(t) && !/waiting for claim/i.test(t), 'dine-in stepper Paid → In queue → Being made → Ready → Completed');
     await sleep(600); await shot(p, 'in-queue-en');

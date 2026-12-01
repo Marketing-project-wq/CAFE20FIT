@@ -194,7 +194,16 @@
   function claimOrder(t, code, access) { return rpc('cafe_claim_order', { p_token: t, p_code: code, p_access: access || tokenFor(code) }); }
   function claimFind(t, code, who) { return rpc('cafe_claim_find', { p_token: t, p_code: code, p_who: who }); }
   // Queue code, origin (table / grab), table label and closing time of my own order (status page).
-  function queueInfo(code, token) { return rpc('cafe_order_queue_info', { p_code: code, p_token: token || tokenFor(code) }); }
+  // + the place in the barista queue ("2 orders ahead", "±12 min": cafe_order_queue_position, migration 20261201100000;
+  // an older backend without it simply shows neither).
+  function queueInfo(code, token) {
+    var args = { p_code: code, p_token: token || tokenFor(code) };
+    return Promise.all([rpc('cafe_order_queue_info', args), rpc('cafe_order_queue_position', args).catch(function () { return null; })]).then(function (r) {
+      var q = r[0], p = r[1];
+      if (q && q.ok && p && p.ok) { if (p.orders_ahead != null) q.orders_ahead = p.orders_ahead; if (p.eta_minutes != null) q.eta_minutes = p.eta_minutes; }
+      return q;
+    });
+  }
   // Name / email / WhatsApp of the last order, so the next order is quicker (this browser only).
   var CUSTOMER_KEY = '20fit-customer';
   function customerGet() { var c = lsGet(CUSTOMER_KEY, null); return c && typeof c === 'object' ? c : {}; }
