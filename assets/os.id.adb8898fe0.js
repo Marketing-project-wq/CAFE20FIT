@@ -59,5 +59,7 @@ I18N.add('id', {
   os_bar_one: "1 pesanan aktif · {code}",
   os_bar_many: "{n} pesanan aktif",
   os_view: "Lihat",
-  os_my_orders: "Pesanan saya"
+  os_my_orders: "Pesanan saya",
+  os_pay_due: "Bayar sebelum {time} · sisa {min} menit. Setelah itu order ini otomatis dibatalkan.",
+  os_pay_due_over: "Waktu bayar sudah habis · order ini sedang dibatalkan otomatis",
 });

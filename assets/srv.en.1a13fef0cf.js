@@ -54,4 +54,5 @@ I18N.add('en', {
   srv_stock_left: "Sorry, only {2} {1} left",
   srv_grab_pay: "Grab & Go orders are paid at the cafe, not online",
   srv_voucher_invalid: "This voucher code is not valid",
+  srv_pay_window_over: "Payment time for this order is over, please make a new order",
 });

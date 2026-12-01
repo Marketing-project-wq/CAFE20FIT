@@ -69,6 +69,7 @@
     [/^OVO sedang tidak bisa dipakai, coba QRIS$/, "srv_ovo_down"],
     [/^Pembayaran kartu belum aktif, pilih metode lain$/, "srv_card_off"],
     [/^Total order terlalu kecil untuk dibayar online$/, "srv_too_small"],
+    [/^Waktu pembayaran order ini sudah habis, silakan buat order baru$/, "srv_pay_window_over"],
     [/^Pilih bank untuk virtual account$/, "srv_va_pick"],
     [/^Data kartu tidak valid, coba lagi$/, "srv_card_data"],
     [/^CVV salah\. Cek lagi 3 digit di belakang kartu\.$/, "srv_card_cvv"],

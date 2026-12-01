@@ -211,6 +211,8 @@ const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options |
 const NEEDS = () => (window.StoryConfig || {}).needs || ['Fresh', 'Fueling', 'Light energy'];
 // v2 (2026-12-01): copies saved before the POS sent its options (old add-on groups) are not used any more
 const MENU_CACHE = '20fit-menu-cache-v2';
+// An unpaid web order is cancelled automatically this many minutes after it was made (admin.20fit.id CAFE_PAY_WINDOW_MIN).
+const PAY_WINDOW_MIN = 10;
 // Neutral grey placeholder shown under each Instagram slide only until its embed loads — never a product
 // photo, so the hero only ever shows real Instagram content (and the box is never empty while loading).
 const IG_PH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4/uwxAAVoArHU0TkJAAAAAElFTkSuQmCC';
@@ -878,8 +880,12 @@ class Component extends DCLogic {
         ...head(x('os_done_t'), x('os_done_d')),
         h('div', { key: 'act', style: { display: 'flex', gap: 10, flexWrap: 'wrap' } }, btn(x('co_order_again'), again, '', 'a'), btn(x('os_back_home'), home, 'ghost', 'h'))];
     } else if (g === 'pay') {
+      // payment window (admin.20fit.id: unpaid after PAY_WINDOW_MIN = 10 min → cancelled automatically)
+      const due = o.created_at ? Date.parse(o.created_at) + PAY_WINDOW_MIN * 60e3 : 0, left = due ? Math.max(0, Math.ceil((due - Date.now()) / 60e3)) : null;
+      const dueLine = due ? h('div', { key: 'due', role: 'note', style: { alignSelf: 'center', textAlign: 'center', padding: '8px 14px', borderRadius: 999, background: '#fff6dc', border: '1px solid rgba(245,197,66,.6)', ...mono, fontSize: 12, letterSpacing: '.04em', color: '#6b5200' } },
+        left > 0 ? x('os_pay_due', { time: A.time(new Date(due).toISOString(), L), min: left }) : x('os_pay_due_over')) : null;
       stage = [h('div', { key: 'ic', 'aria-hidden': true, style: { alignSelf: 'center', width: 72, height: 72, borderRadius: '50%', background: '#f5c542', display: 'grid', placeItems: 'center', ...cond, fontSize: 30 } }, '…'),
-        ...head(st.pill, st.sub), h('div', { key: 'act', style: { display: 'flex', gap: 10, flexWrap: 'wrap' } }, btn(x('os_complete_pay'), () => this.osPay(o.code, this.osToken(o.code)), '', 'p'))];
+        ...head(st.pill, st.sub), dueLine, left === 0 ? null : h('div', { key: 'act', style: { display: 'flex', gap: 10, flexWrap: 'wrap' } }, btn(x('os_complete_pay'), () => this.osPay(o.code, this.osToken(o.code)), '', 'p'))].filter(Boolean);
     } else if (g === 'paid') {
       stage = [h('div', { key: 'ok', 'aria-hidden': true, className: 'fx-os-tick', style: { alignSelf: 'center', width: 72, height: 72, borderRadius: '50%', background: '#128c4a', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 34 } }, '✓'),
         ...head(st.pill, st.sub)];
