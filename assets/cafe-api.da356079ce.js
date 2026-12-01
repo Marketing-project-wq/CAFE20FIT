@@ -221,7 +221,7 @@
             // {en, id, en_line, id_line}}, required, sold_out [labels]. The website renders only that, nothing of its own.
             var meta = x.meta && typeof x.meta === 'object' ? x.meta : {};
             return { group: x.group, show_if: x.show_if && x.show_if.group ? x.show_if : null, optional: !x['default'], kind: meta.kind || null,
-              title: meta.title || null, names: meta.names || null, required: meta.required === true, sold_out: Array.isArray(meta.sold_out) ? meta.sold_out : [],
+              title: meta.title || null, badge: meta.badge || null, names: meta.names || null, required: meta.required === true, sold_out: Array.isArray(meta.sold_out) ? meta.sold_out : [],
               options: x.options.map(function (o) { return { id: o.id, label: o.label, price: Number(o.price) || 0, 'default': !!x['default'] && o.label === x['default'], sold_out: Array.isArray(meta.sold_out) && meta.sold_out.indexOf(o.label) >= 0 }; }) };
           });
         }
