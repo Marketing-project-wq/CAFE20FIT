@@ -1498,9 +1498,6 @@ class Component extends DCLogic {
       hasActive: H.some(o => o.is_open), hasPast: H.some(o => !o.is_open),
       activeOrders: hTab === 'current' ? curList.map(o => this.histCard(o, true)) : [],
       pastOrders: hTab === 'past' ? pastList.map(o => this.histCard(o, false)) : [],
-      findCode: this.state.findCode, findPhone: this.state.findPhone, findMsg: this.state.findMsg, findBusy: this.state.findBusy,
-      setFindCode: e => this.setState({ findCode: e.target.value }), setFindPhone: e => this.setState({ findPhone: e.target.value }),
-      doFind: () => !this.state.findBusy && this.findOrder(),
       hasToast: !!this.state.toast, toast: this.state.toast || '', closeToast: () => this.setState({ toast: null }),
       savePaid: () => this.refreshHist(false),  // the checkout empties the cart itself once the payment is received
       toMenu: () => this.openFullMenu(),
