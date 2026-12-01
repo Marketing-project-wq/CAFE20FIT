@@ -1082,7 +1082,8 @@ class Component extends DCLogic {
       this.startLive();
       if (grab) return;  // Grab & Go: no online payment — the live status page takes over
       if (res.pay) this.usePay(res.pay, res.total);
-      else { this.setState({ err: res.pay_error || { k: 'co_err_start_pay' } }); this.startWait(); }
+      // the server's reason in the page language (e.g. "Total order terlalu kecil…" → English on the EN site)
+      else { this.setState({ err: res.pay_error ? API().srvMsg(res.pay_error) : { k: 'co_err_start_pay' } }); this.startWait(); }
     }).catch(e => { this._creating = false; this.setState({ busy: false, err: msgOf(e, 'co_err_create') }); });
   }
   // Grab & Go: the customer can cancel only while still awaiting barista confirmation.
