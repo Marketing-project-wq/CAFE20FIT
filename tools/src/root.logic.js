@@ -1067,6 +1067,23 @@ class Component extends DCLogic {
       document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && !t.dataset.fb && /^https?:/.test(t.currentSrc || t.src || '')) { t.dataset.fb = '1'; t.src = t.alt ? productArt(t.alt, '') : NO_PHOTO; } }, true);
     }
     this.loadMenu();
+    // Nothing floats under a fixed bar (developer 2026-12-01: "enggak boleh ada yang stuck kayak begini lagi"): a card marked
+    // data-avoid-bar (hero product card, hero badges) fades out while the cart bar / active-order bar covers it, and comes
+    // back when there is room. Checked on scroll / resize and a few times a second (bars appear with the cart).
+    this._guard = () => {
+      if (this._guardRaf) return;
+      this._guardRaf = requestAnimationFrame(() => {
+        this._guardRaf = 0;
+        const bars = [].slice.call(document.querySelectorAll('[data-cartbar],[data-orderbar]')).map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+        [].slice.call(document.querySelectorAll('[data-avoid-bar]')).forEach(el => {
+          const r = el.getBoundingClientRect(), pad = 12;
+          const hit = r.width > 0 && bars.some(b => r.left < b.right + pad && r.right > b.left - pad && r.top < b.bottom + pad && r.bottom > b.top - pad);
+          if (el.classList.contains('fx-under-bar') !== hit) el.classList.toggle('fx-under-bar', hit);
+        });
+      });
+    };
+    window.addEventListener('scroll', this._guard, { passive: true }); window.addEventListener('resize', this._guard);
+    this._guardT = setInterval(this._guard, 400);
     // Changes at the POS (prices, add-ons, Habis) reach an open page without a reload: the menu is fetched again every
     // 5 minutes while the page is visible, and when it comes back after 2 minutes or more in the background.
     this._menuT = setInterval(() => { if (document.visibilityState === 'visible') this.loadMenu(true); }, 5 * 60e3);
@@ -1180,7 +1197,7 @@ class Component extends DCLogic {
     };
     this._raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); window.removeEventListener('cafe:customize', this._custom); clearInterval(this._menuT); document.removeEventListener('visibilitychange', this._menuVis); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
+  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); window.removeEventListener('cafe:customize', this._custom); window.removeEventListener('scroll', this._guard); window.removeEventListener('resize', this._guard); clearInterval(this._guardT); clearInterval(this._menuT); document.removeEventListener('visibilitychange', this._menuVis); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
 
   viewer(m, key) {
     const h = React.createElement;
