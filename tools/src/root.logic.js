@@ -1082,7 +1082,16 @@ class Component extends DCLogic {
     // Deep links: #menu / #order open FULL MENU; #order/CAFE-XXXXX opens that order's status page (the QR on the customer
     // receipt, History, notifications), or its payment page again while it is the unpaid order being paid on this phone.
     this._hash = () => {
-      const h = decodeURIComponent(location.hash || ''), mm = h.match(/^#order\/([A-Za-z0-9-]+)$/);
+      let h = decodeURIComponent(location.hash || '');
+      // Link in the purchase email: #order/{CODE}/{TOKEN} → the order is remembered on this device (like after paying
+      // here), then the token leaves the address bar (#order/{CODE}) so it is never shared by copying the URL.
+      const em = h.match(/^#order\/([A-Za-z0-9-]+)\/([A-Za-z0-9_-]{8,128})$/);
+      if (em) {
+        API().addRef({ code: em[1].toUpperCase(), token: em[2], kind: 'order' });
+        h = '#order/' + em[1].toUpperCase();
+        try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) {}
+      }
+      const mm = h.match(/^#order\/([A-Za-z0-9-]+)$/);
       const prev = this._lastHash || ''; this._lastHash = h;
       // Table QR: #t/{token} (or /t/{token}) → FULL MENU, the table is remembered for the order (Fase 2 labels it).
       const tq = h.match(/^#t\/([A-Za-z0-9_-]{8,64})$/) || (location.pathname || '').match(/^\/t\/([A-Za-z0-9_-]{8,64})\/?$/);
