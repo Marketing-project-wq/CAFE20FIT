@@ -274,6 +274,23 @@ async function payFlow(p, lines) {
     await shot(p, 'not-found-en');
     await c.close();
   }
+  // ===== 3a · unpaid order: "pay before … min left", over after 10 min (cancelled automatically by the server) =====
+  console.log('3a · payment window');
+  {
+    make('CAFE-T0940', { created_at: new Date(Date.now() - 2 * 60e3).toISOString() });
+    make('CAFE-T0941', { created_at: new Date(Date.now() - 11 * 60e3).toISOString() });
+    const refs = ['CAFE-T0940', 'CAFE-T0941'].map(c => ({ code: c, token: 'tok-' + c, kind: 'order', created_at: iso() }));
+    const { c, p } = await newPage(b, { name: 'pay-window', ls: { '20fit-order-refs': refs } });
+    await p.goto(BASE + '#order/CAFE-T0940', { waitUntil: 'load' });
+    await waitFor(p, () => /pay before/i.test((document.querySelector('.fx-os') || {}).innerText || ''), null, 12000, 'pay before');
+    let t = await osText(p);
+    ok(/pay before \d\d[:.]\d\d · [78] min left/i.test(t) && /cancelled automatically/i.test(t) && /complete payment/i.test(t), 'unpaid: "Pay before HH:MM · 8 min left … cancelled automatically" + Complete payment');
+    await p.goto(BASE + '#order/CAFE-T0941', { waitUntil: 'load' });
+    await waitFor(p, () => /payment time is over/i.test((document.querySelector('.fx-os') || {}).innerText || ''), null, 12000, 'over');
+    t = await osText(p);
+    ok(/payment time is over/i.test(t) && !/complete payment/i.test(t), 'after 10 min: "Payment time is over", no payment button');
+    await c.close();
+  }
   // ===== 3b · link from the purchase email: #order/{CODE}/{TOKEN} opens the order on any device =====
   console.log('3b · email link');
   {

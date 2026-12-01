@@ -59,5 +59,7 @@ I18N.add('en', {
   os_bar_one: "1 active order · {code}",
   os_bar_many: "{n} active orders",
   os_view: "View",
-  os_my_orders: "My orders"
+  os_my_orders: "My orders",
+  os_pay_due: "Pay before {time} · {min} min left. After that this order is cancelled automatically.",
+  os_pay_due_over: "Payment time is over · this order is being cancelled automatically",
 });

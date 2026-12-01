@@ -54,4 +54,5 @@ I18N.add('id', {
   srv_stock_left: "Maaf, {1} tinggal {2}",
   srv_grab_pay: "Order Grab & Go dibayar langsung di cafe, bukan online",
   srv_voucher_invalid: "Kode voucher tidak berlaku",
+  srv_pay_window_over: "Waktu pembayaran order ini sudah habis, silakan buat order baru",
 });
