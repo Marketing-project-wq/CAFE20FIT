@@ -274,6 +274,19 @@ async function payFlow(p, lines) {
     await shot(p, 'not-found-en');
     await c.close();
   }
+  // ===== 3b · link from the purchase email: #order/{CODE}/{TOKEN} opens the order on any device =====
+  console.log('3b · email link');
+  {
+    make('CAFE-T0955', { queue_code: 'B12', customer_name: 'Email Person' }); set('CAFE-T0955', 'accepted');
+    const { c, p } = await newPage(b, { name: 'email-link' });
+    await p.goto(BASE + '#order/CAFE-T0955/tok-CAFE-T0955', { waitUntil: 'load' });
+    await waitFor(p, () => /in the queue/i.test((document.querySelector('.fx-os') || {}).innerText || ''), null, 15000, 'email link → status');
+    const t = await osText(p);
+    ok(/#B12/.test(t) && /email person/i.test(t), 'email link opens the order (#B12, name) on a device without the order');
+    ok(await p.evaluate(() => location.hash === '#order/CAFE-T0955'), 'token removed from the address bar');
+    ok(await p.evaluate(() => JSON.parse(localStorage.getItem('20fit-order-refs') || '[]').some(r => r.code === 'CAFE-T0955' && r.token === 'tok-CAFE-T0955')), 'order remembered on this device (My Orders)');
+    await c.close();
+  }
   // ===== 4 · ID order (status page in the order's language) + reduced motion + 1440 px =====
   console.log('4 · ID, reduced motion, 1440 px');
   {
