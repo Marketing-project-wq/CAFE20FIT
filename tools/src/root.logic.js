@@ -209,7 +209,8 @@ const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options 
 const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !(m.pos_options && isPlainMilk(g, o)) ? o.id : null; }).filter(Boolean);
 // Hero chips (StoryConfig.needs) and the product card under the hero (StoryConfig.heroPicks, by web menu id).
 const NEEDS = () => (window.StoryConfig || {}).needs || ['Fresh', 'Fueling', 'Light energy'];
-const MENU_CACHE = '20fit-menu-cache-v1';
+// v2 (2026-12-01): copies saved before the POS sent its options (old add-on groups) are not used any more
+const MENU_CACHE = '20fit-menu-cache-v2';
 // Neutral grey placeholder shown under each Instagram slide only until its embed loads — never a product
 // photo, so the hero only ever shows real Instagram content (and the box is never empty while loading).
 const IG_PH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4/uwxAAVoArHU0TkJAAAAAElFTkSuQmCC';
@@ -467,7 +468,9 @@ class Component extends DCLogic {
   goTo(elId) { const el = document.getElementById(elId); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (elId === 'order' ? 90 : 0), behavior: 'smooth' }); }
   // ---- menu (from POS via cafe_get_web_menu) ----
   // Menu is cached in the browser: repeat visits show it (and its photos) instantly, then refresh from the server.
-  loadMenu() {
+  loadMenu(refresh) {
+    this._menuAt = Date.now();
+    if (refresh) { API().getMenu(true).then(res => { this.setState({ menu: (res.items || []).map(toItem) }, () => this.cleanCartOptions()); try { localStorage.setItem(MENU_CACHE, JSON.stringify({ at: Date.now(), items: res.items || [] })); } catch (e) {} }).catch(() => {}); return; }
     this.setState({ menuErr: '' });
     if (this.state.menu === null) { try { const c = JSON.parse(localStorage.getItem(MENU_CACHE) || 'null'); if (c && Array.isArray(c.items) && Date.now() - c.at < 7 * 864e5) this.setState({ menu: c.items.map(toItem) }); } catch (e) {} }
     API().getMenu().then(res => { this.setState({ menu: (res.items || []).map(toItem) }, () => this.cleanCartOptions()); try { localStorage.setItem(MENU_CACHE, JSON.stringify({ at: Date.now(), items: res.items || [] })); } catch (e) {} })
@@ -1056,6 +1059,11 @@ class Component extends DCLogic {
       document.addEventListener('error', e => { const t = e.target; if (t && t.tagName === 'IMG' && !t.dataset.fb && /^https?:/.test(t.currentSrc || t.src || '')) { t.dataset.fb = '1'; t.src = t.alt ? productArt(t.alt, '') : NO_PHOTO; } }, true);
     }
     this.loadMenu();
+    // Changes at the POS (prices, add-ons, Habis) reach an open page without a reload: the menu is fetched again every
+    // 5 minutes while the page is visible, and when it comes back after 2 minutes or more in the background.
+    this._menuT = setInterval(() => { if (document.visibilityState === 'visible') this.loadMenu(true); }, 5 * 60e3);
+    this._menuVis = () => { if (document.visibilityState === 'visible' && Date.now() - (this._menuAt || 0) > 2 * 60e3) this.loadMenu(true); };
+    document.addEventListener('visibilitychange', this._menuVis);
     // "Customize" on a cart line in the checkout: the same add-on sheet, opened over the checkout
     this._custom = e => { if (e && e.detail && e.detail.key) this.editLine(e.detail.key); }; window.addEventListener('cafe:customize', this._custom);
     // WhatsApp number for CH 07 comes from the POS web config (same source as checkout)
@@ -1155,7 +1163,7 @@ class Component extends DCLogic {
     };
     this._raf = requestAnimationFrame(loop);
   }
-  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); window.removeEventListener('cafe:customize', this._custom); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
+  componentWillUnmount() { window.removeEventListener("20fit-lang", this._onLang); window.removeEventListener('cafe:customize', this._custom); clearInterval(this._menuT); document.removeEventListener('visibilitychange', this._menuVis); clearInterval(this._tabsHintT); clearInterval(this._cWatch); if (this._cStop) this._cStop(); document.removeEventListener('visibilitychange', this._cVis); if (this._reveal) this._reveal.disconnect(); window.removeEventListener('scroll', this._story); window.removeEventListener('resize', this._story); if (this._io) this._io.disconnect(); document.removeEventListener('visibilitychange', this._vVis); ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'].forEach(ev => window.removeEventListener(ev, this._unmute, true)); clearInterval(this._ig); clearInterval(this._poll); this._offRefs && this._offRefs(); document.removeEventListener('visibilitychange', this._focus); window.removeEventListener('focus', this._focus); Object.values(this._w || {}).forEach(f => f()); ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => window.removeEventListener(ev, this._unmute)); window.removeEventListener('scroll', this._hs); window.removeEventListener('keydown', this._key); window.removeEventListener('hashchange', this._hash); this.osStop(); this._offCart && this._offCart(); this._offTable && this._offTable(); cancelAnimationFrame(this._raf); }
 
   viewer(m, key) {
     const h = React.createElement;
@@ -1209,7 +1217,8 @@ class Component extends DCLogic {
       optConfirmLabel: !o ? '' : missing ? T('home_choose_required') : T(edit ? 'home_save_changes_price' : 'home_add_to_cart_price', { price: rp(o.price + optsPrice(o, sel)) }),
       optConfirmStyle: { all: 'unset', cursor: missing ? 'not-allowed' : 'pointer', boxSizing: 'border-box', width: '100%', minHeight: 54, padding: '0 20px', borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', background: missing ? '#c9c7c2' : '#e30a2e', color: '#fff', fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 800, fontSize: 19, letterSpacing: '.04em', textTransform: 'uppercase' },
       optImgStyle: { flexShrink: 0, width: 64, height: 64, borderRadius: 16, backgroundColor: '#f1f0ed', backgroundImage: o ? 'url("' + this.src(o.imgs[0]) + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' },
-      optGroups: sections.map(sec => ({ group: secTitle(sec) + ' · ' + T(secReq(sec) ? 'home_required' : 'home_optional'), options: sec.items.flatMap(g => (g.options || []).map(op => { const on = sel.includes(op.id), off = !!op.sold_out;
+      // badge: the till window's own ("Wajib, pilih 1" / "Tidak wajib") when the POS sends it
+      optGroups: sections.map(sec => ({ group: secTitle(sec) + ' · ' + (sec.items[0].badge ? (sec.items[0].badge[I18N.lang()] || sec.items[0].badge.en) : T(secReq(sec) ? 'home_required' : 'home_optional')), options: sec.items.flatMap(g => (g.options || []).map(op => { const on = sel.includes(op.id), off = !!op.sold_out;
         return { label: optName(g, op) + (off ? ' · ' + T('home_sold_out') : Number(op.price) ? ' +' + rp(op.price) : ''), on, off, pick: () => { if (!off) this.pickOpt(o, g, op.id); },
           style: { all: 'unset', cursor: off ? 'not-allowed' : 'pointer', boxSizing: 'border-box', minHeight: 44, padding: '8px 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 999, fontSize: 14, fontWeight: 600, lineHeight: 1.2, background: off ? '#f1f0ed' : on ? '#0d0d0d' : '#fff', color: off ? '#9a9893' : on ? '#fff' : '#0d0d0d', textDecoration: off ? 'line-through' : 'none', border: '1px solid ' + (off ? 'rgba(13,13,13,.06)' : on ? '#0d0d0d' : 'rgba(13,13,13,.14)') } }; })) })),
     };
