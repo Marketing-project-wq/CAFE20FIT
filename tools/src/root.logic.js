@@ -678,6 +678,8 @@ class Component extends DCLogic {
     this.osStop();
     const token = this.osToken(code);
     if (!token) { this.setState(s => (s.os && s.os.code === code ? { os: { ...s.os, loading: false, missing: true } } : null)); return; }
+    // notifications already allowed: "ready" also as Web Push for this order (tab / browser closed)
+    if (window.OrderNotify && window.OrderNotify.pushSubscribe) window.OrderNotify.pushSubscribe(code, token, API().orderLang({ code }));
     this.setState(s => (s.os && s.os.code === code ? { os: { ...s.os, missing: false } } : null));
     // realtime per order (shared channel, CafeApi.watch) + polling: every 5 s while the tab is visible, every 15 s
     // while hidden (READY still arrives in the background); right away when the tab comes back or the connection returns.
@@ -912,7 +914,7 @@ class Component extends DCLogic {
         h('div', { style: { ...cond, fontSize: 19, lineHeight: 1.05 } }, x('os_notify_t')),
         h('div', { style: { fontSize: 13, lineHeight: 1.45, color: '#cfcfcf' } }, x('os_notify_d')),
         h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-          h('button', { type: 'button', onClick: () => N.ask().then(() => this.setState({ osPerm: N.permission() })), style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 16px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', background: '#e30a2e', ...cond, fontSize: 16, letterSpacing: '.04em' } }, x('os_notify_on')),
+          h('button', { type: 'button', onClick: () => N.ask().then(() => { this.setState({ osPerm: N.permission() }); if (N.permission() === 'granted' && N.pushSubscribe) N.pushSubscribe(o.code, this.osToken(o.code), API().orderLang({ code: o.code })); }), style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 16px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', background: '#e30a2e', ...cond, fontSize: 16, letterSpacing: '.04em' } }, x('os_notify_on')),
           h('button', { type: 'button', onClick: () => { N.dismissAsk(); this.setState({ osPerm: 'no' }); }, style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 12px', display: 'inline-flex', alignItems: 'center', fontSize: 13, color: '#cfcfcf', textDecoration: 'underline' } }, x('os_notify_later'))))) 
       : (N && cur && perm === 'granted' && g !== 'done') ? h('div', { key: 'opt', style: { ...mono, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: '#128c4a', textAlign: 'center' } }, '✓ ' + x('os_notify_active')) : null;
 

@@ -196,6 +196,11 @@
   // Queue code, origin (table / grab), table label and closing time of my own order (status page).
   // + the place in the barista queue ("2 orders ahead", "±12 min": cafe_order_queue_position, migration 20261201100000;
   // an older backend without it simply shows neither).
+  // Web Push "your order is ready" (admin.20fit.id /api/cafe/push-key; null = not switched on yet) and the
+  // subscription of this browser for one of my orders (cafe_push_subscribe, Cafe-POS migration 20261201130000).
+  var pushKeyP = null;
+  function pushKey() { if (!pushKeyP) pushKeyP = payApi('/push-key').then(function (j) { return (j && j.key) || null; }).catch(function () { pushKeyP = null; return null; }); return pushKeyP; }
+  function pushSubscribe(code, token, sub, lang) { return rpc('cafe_push_subscribe', { p_code: code, p_token: token || tokenFor(code), p_sub: sub, p_lang: lang === 'id' ? 'id' : 'en' }); }
   function queueInfo(code, token) {
     var args = { p_code: code, p_token: token || tokenFor(code) };
     return Promise.all([rpc('cafe_order_queue_info', args), rpc('cafe_order_queue_position', args).catch(function () { return null; })]).then(function (r) {
@@ -451,7 +456,7 @@
 
   window.CafeApi = {
     rpc: rpc, on: on, emit: emit,
-    getRefs: getRefs, addRef: addRef, tokenFor: tokenFor, markSeen: markSeen, hasUnseen: hasUnseen,
+    getRefs: getRefs, addRef: addRef, pushKey: pushKey, pushSubscribe: pushSubscribe, tokenFor: tokenFor, markSeen: markSeen, hasUnseen: hasUnseen,
     getMenu: getMenu, getConfig: getConfig,
     tableSessionGet: tableSessionGet, tableSessionSet: tableSessionSet, tableSessionClear: tableSessionClear, tableResolve: tableResolve, claimPointSet: claimPointSet, setOrigin: setOrigin, customerGet: customerGet, customerSet: customerSet,
     claimPoint: claimPoint, claimMine: claimMine, claimOrder: claimOrder, claimFind: claimFind, queueInfo: queueInfo,

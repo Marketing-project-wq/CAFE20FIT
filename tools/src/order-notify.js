@@ -128,6 +128,24 @@
       return direct();
     }).catch(direct);
   }
+  // Web Push: after notifications are allowed, this browser subscribes for the order so "ready" arrives even with the tab
+  // or browser closed (the server sends it, sw.js shows it with the same tag, so it never doubles the in-page one).
+  var PUSH_KEY = '20fit-push-subs';
+  function b64u(s) { var p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function pushDone() { try { var l = JSON.parse(lsGet(PUSH_KEY) || '[]'); var cut = Date.now() - 2 * 864e5; return Array.isArray(l) ? l.filter(function (x) { return x && x.at > cut; }) : []; } catch (e) { return []; } }
+  function pushSubscribe(code, token, lang) {
+    var A = window.CafeApi;
+    if (!code || !token || !A || !A.pushKey || permission() !== 'granted' || !('PushManager' in window)) return Promise.resolve(false);
+    if (pushDone().some(function (x) { return x.code === code; })) return Promise.resolve(true);
+    return Promise.all([swReady(), A.pushKey()]).then(function (r) {
+      var reg = r[0], key = r[1];
+      if (!reg || !reg.pushManager || !key) return false;
+      return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) }); })
+        .then(function (s) { return A.pushSubscribe(code, token, s.toJSON ? s.toJSON() : s, lang); })
+        .then(function (res) { if (res && res.ok) { var l = pushDone(); l.push({ code: code, at: Date.now() }); lsSet(PUSH_KEY, JSON.stringify(l.slice(-30))); return true; } return false; });
+    }).catch(function () { return false; });
+  }
+
   // A tap on the notification while the site is open: the service worker focuses this tab and asks it to open the order.
   try {
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
@@ -142,6 +160,6 @@
     isNotified: isNotified, markNotified: markNotified,
     chime: chime, vibrate: vibrate, muted: muted, setMuted: setMuted, soundReady: soundReady,
     blinkStart: blinkStart, blinkStop: blinkStop, blinking: blinking, hidden: hidden,
-    supported: supported, permission: permission, canAsk: canAsk, dismissAsk: dismissAsk, ask: ask, showReady: showReady, swReg: swReg
+    supported: supported, permission: permission, canAsk: canAsk, dismissAsk: dismissAsk, ask: ask, showReady: showReady, swReg: swReg, pushSubscribe: pushSubscribe
   };
 })();

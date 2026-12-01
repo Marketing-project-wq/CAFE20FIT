@@ -3,6 +3,16 @@
  * (or opens a new one) on /#order/{CODE}. No caching and no fetch handler: the site always loads from the network. */
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+// "Your order is ready" pushed by admin.20fit.id (lib/cafePush.ts) while the site may be closed. Same tag as the in-page
+// notification (20fit-order-{CODE}), so the customer never sees it twice.
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  if (!d.title) return;
+  e.waitUntil(self.registration.showNotification(d.title, {
+    body: d.body || '', tag: d.tag || '20fit-order', renotify: true, icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png',
+    data: { url: d.url || '/' }, requireInteraction: true
+  }));
+});
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin).href;
