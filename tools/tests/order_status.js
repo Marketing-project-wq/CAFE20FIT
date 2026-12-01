@@ -237,6 +237,7 @@ async function payFlow(p, lines) {
     t = await text(p);
     ok(/my orders/i.test(t) && /current orders · 2/i.test(t) && (t.match(/view status/gi) || []).length === 2, 'My Orders opens on CURRENT ORDERS with both active orders');
     ok(/dine-in · table 3/i.test(t) && /#A25/.test(t) && /pickup/i.test(t), 'history cards: type, queue code');
+    ok(!/find an order/i.test(t) && !/find order/i.test(t), 'My Orders has no "Find an order" box (developer 2026-12-01)');
     await shot(p, 'history-current-390');
     await p.locator('[role="tab"]').filter({ hasText: /past orders/i }).click(); await sleep(600);
     t = await text(p);
