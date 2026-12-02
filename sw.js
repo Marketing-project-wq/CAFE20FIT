@@ -10,7 +10,8 @@ self.addEventListener('push', function (e) {
   if (!d.title) return;
   e.waitUntil(self.registration.showNotification(d.title, {
     body: d.body || '', tag: d.tag || '20fit-order', renotify: true, icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png',
-    data: { url: d.url || '/' }, requireInteraction: true
+    // Android: buzz–buzz–long buzz (same pattern as the open page); iPhone uses the system sound / vibration
+    vibrate: d.vibrate || [300, 150, 300, 150, 500], data: { url: d.url || '/' }, requireInteraction: true
   }));
 });
 self.addEventListener('notificationclick', function (e) {
