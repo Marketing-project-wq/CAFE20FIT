@@ -1,0 +1,15 @@
+{
+  "name": "20FIT Cafe",
+  "short_name": "20FIT Cafe",
+  "description": "Order and pay online at 20FIT Cafe. Get a notification when your order is ready.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f4f2",
+  "theme_color": "#e30a2e",
+  "lang": "en",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

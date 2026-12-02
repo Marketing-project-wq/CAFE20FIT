@@ -175,6 +175,76 @@ function orderArt(mode, opts) {
     + '<circle class="' + (making ? 'osa-halo' : '') + '" cx="200" cy="200" r="168" fill="#ffffff" opacity=".5"/>'
     + '<ellipse cx="' + (200 + dx) + '" cy="356" rx="92" ry="11" fill="#0d0d0d" opacity=".10"/>' + cup + croissant + dots + '</svg>';
 }
+// ── READY scene (brief 2026-12-02): the 20FIT counter, the barista puts the order down, the customer comes and takes it,
+// a green tick. Flat 2D SVG + CSS like orderArt; generic figures. Hands, arms and the cup are computed per keyframe
+// (every 2 %) from the same hand path, so the hand always holds the cup. still = the picture for prefers-reduced-motion:
+// the customer holding the order + the tick.
+const RA_MS = 6400, RA_SB = [176, 124], RA_SC = [276, 146];  // loop length, barista / customer shoulder
+// [pct, x, y, opacity]: the cup's bottom centre and the two hands (grip point = cup bottom - 20)
+const RA_CUP = [[0, 196, 182, 0], [4, 196, 182, 1], [20, 214, 190, 1], [27, 222, 198, 1], [56, 222, 198, 1], [68, 238, 178, 1], [90, 238, 178, 1], [96, 238, 178, 0], [100, 196, 182, 0]];
+const RA_HB = [[0, 196, 162, 1], [20, 214, 170, 1], [27, 222, 178, 1], [31, 222, 178, 1], [42, 186, 194, 1], [94, 186, 194, 1], [100, 196, 162, 1]];
+const RA_HC = [[0, 272, 204, 0], [40, 272, 204, 0], [41, 272, 204, 1], [50, 222, 178, 1], [56, 222, 178, 1], [68, 238, 158, 1], [92, 238, 158, 1], [97, 238, 158, 0], [100, 272, 204, 0]];
+function raAt(keys, p) {
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (p >= a[0] && p <= b[0]) { let t = b[0] === a[0] ? 1 : (p - a[0]) / (b[0] - a[0]); t = t * t * (3 - 2 * t); return a.slice(1).map((v, k) => v + (b[k + 1] - v) * t); }
+  }
+  return keys[keys.length - 1].slice(1);
+}
+const raArm = (S, h) => { const dx = h[0] - S[0], dy = h[1] - S[1]; return [Math.atan2(dy, dx) * 180 / Math.PI, Math.hypot(dx, dy) / 100]; };
+const raN = v => Math.round(v * 100) / 100;
+const raCache = {};
+function readyArt(still) {
+  const key = still ? 's' : 'a'; if (raCache[key]) return raCache[key];
+  const SKIN_B = '#c68863', SKIN_C = '#e3a77f';
+  const cupSvg = '<path d="M-15 -40 L15 -40 L11 0 L-11 0 Z" fill="#ffffff" stroke="#0d0d0d" stroke-opacity=".18" stroke-width="1.5"/>'
+    + '<path d="M-13.6 -30 L13.6 -30 L11.6 -6 L-11.6 -6 Z" fill="#f2a23a"/><rect x="-17" y="-44" width="34" height="6" rx="3" fill="#ffffff" stroke="#0d0d0d" stroke-opacity=".18" stroke-width="1.5"/>'
+    + '<rect x="4" y="-62" width="3.5" height="20" rx="1.7" fill="#0d0d0d" transform="rotate(12 6 -44)"/><rect x="-10" y="-24" width="20" height="10" rx="3" fill="#ffffff"/>' + artLogo(0, -19, 17);
+  const arm = (cls, S, h, skin, sleeve) => {
+    const [a, d] = raArm(S, h), line = '<line x1="' + S[0] + '" y1="' + S[1] + '" x2="' + (S[0] + 100) + '" y2="' + S[1] + '" stroke="' + skin + '" stroke-width="10"/>';
+    return (still ? '<g transform="rotate(' + raN(a) + ' ' + S[0] + ' ' + S[1] + ') translate(' + S[0] + ' ' + S[1] + ') scale(' + raN(d) + ' 1) translate(' + (-S[0]) + ' ' + (-S[1]) + ')">' + line + '</g>' : '<g class="' + cls + '">' + line + '</g>')
+      + '<circle cx="' + S[0] + '" cy="' + S[1] + '" r="8" fill="' + sleeve + '"/>';
+  };
+  const hand = (cls, h, skin) => '<g class="' + cls + '"' + (still ? ' transform="translate(' + h[0] + ' ' + h[1] + ')"' : '') + '><circle r="7" fill="' + skin + '"/></g>';
+  const P = 80, cup = raAt(RA_CUP, P), hb = raAt(RA_HB, P), hc = raAt(RA_HC, P);
+  let css = '';
+  if (!still) {
+    const frames = (name, fn) => { let k = '@keyframes ' + name + '{'; for (let p = 0; p <= 100; p += 2) k += p + '%{' + fn(p) + '}'; return k + '}'; };
+    const tr = (keys, p) => { const v = raAt(keys, p); return 'transform:translate(' + raN(v[0]) + 'px,' + raN(v[1]) + 'px);opacity:' + raN(v[2]); };
+    const ar = (S, keys, p) => { const v = raAt(keys, p), [a, d] = raArm(S, v); return 'transform:rotate(' + raN(a) + 'deg) scaleX(' + raN(d) + ');opacity:' + raN(v[2]); };
+    const an = n => 'animation:' + n + ' ' + RA_MS + 'ms linear infinite';
+    css = '<style>.ra *{transform-box:view-box}'
+      + '.ra-cup{transform-origin:0 0;' + an('raCup') + '}.ra-hb{transform-origin:0 0;' + an('raHb') + '}.ra-hc{transform-origin:0 0;' + an('raHc') + '}'
+      + '.ra-ab{transform-origin:' + RA_SB[0] + 'px ' + RA_SB[1] + 'px;' + an('raAb') + '}.ra-ac{transform-origin:' + RA_SC[0] + 'px ' + RA_SC[1] + 'px;' + an('raAc') + '}'
+      + '.ra-cust{' + an('raCust') + '}.ra-bob{animation:raBob .5s ease-in-out infinite alternate}.ra-rest{' + an('raRest') + '}.ra-ok{transform-origin:288px 54px;' + an('raOk') + '}'
+      + frames('raCup', p => tr(RA_CUP, p)) + frames('raHb', p => tr(RA_HB, p)) + frames('raHc', p => tr(RA_HC, p))
+      + frames('raAb', p => ar(RA_SB, RA_HB, p)) + frames('raAc', p => ar(RA_SC, RA_HC, p))
+      + '@keyframes raCust{0%,10%{transform:translateX(130px);opacity:0}16%{opacity:1}40%{transform:translateX(0)}92%{transform:translateX(0);opacity:1}98%{transform:translateX(0);opacity:0}100%{transform:translateX(130px);opacity:0}}'
+      + '@keyframes raBob{to{transform:translateY(-3px)}}@keyframes raRest{0%,40%{opacity:1}41%,99%{opacity:0}100%{opacity:1}}'
+      + '@keyframes raOk{0%,66%{transform:scale(0);opacity:0}72%{transform:scale(1.15);opacity:1}76%,90%{transform:scale(1);opacity:1}96%,100%{transform:scale(1);opacity:0}}'
+      + '@media (prefers-reduced-motion:reduce){.ra *{animation:none!important}}</style>';
+  }
+  const barista = '<g><circle cx="166" cy="92" r="20" fill="' + SKIN_B + '"/><path d="M146 88 a20 20 0 0 1 40 0 Z" fill="#0d0d0d"/><rect x="176" y="84" width="20" height="5" rx="2.5" fill="#0d0d0d"/>'
+    + '<path d="M140 128 q0 -16 16 -16 h20 q16 0 16 16 v76 h-52 Z" fill="#ffffff" stroke="#0d0d0d" stroke-opacity=".1" stroke-width="1.5"/><path d="M150 140 h32 v64 h-32 Z" fill="#e30a2e"/>'
+    + '<circle cx="166" cy="154" r="5" fill="#ffffff"/></g>';
+  const counter = '<rect x="36" y="198" width="218" height="12" rx="4" fill="#e30a2e"/><rect x="42" y="210" width="206" height="80" fill="#0d0d0d"/>'
+    + '<rect x="95" y="232" width="100" height="36" rx="10" fill="#ffffff"/>' + artLogo(145, 250, 80);
+  const custBody = '<g class="' + (still ? '' : 'ra-bob') + '"><rect x="268" y="204" width="12" height="80" rx="5" fill="#3a3a3a"/><rect x="286" y="204" width="12" height="80" rx="5" fill="#3a3a3a"/>'
+    + '<rect x="262" y="280" width="22" height="9" rx="4" fill="#0d0d0d"/><rect x="284" y="280" width="22" height="9" rx="4" fill="#0d0d0d"/>'
+    + '<path d="M262 152 q0 -18 18 -18 h8 q18 0 18 18 v56 h-44 Z" fill="#0d0d0d"/><circle cx="284" cy="112" r="20" fill="' + SKIN_C + '"/>'
+    + '<path d="M264 110 q0 -24 22 -22 q18 2 18 18 q-10 -8 -22 -6 q-10 2 -18 10 Z" fill="#3a2a20"/>'
+    + (still ? '' : '<g class="ra-rest"><line x1="' + RA_SC[0] + '" y1="' + RA_SC[1] + '" x2="272" y2="204" stroke="' + SKIN_C + '" stroke-width="10"/><circle cx="272" cy="204" r="7" fill="' + SKIN_C + '"/></g>') + '</g>';
+  const tick = '<g class="' + (still ? '' : 'ra-ok') + '"><circle cx="288" cy="54" r="22" fill="#128c4a"/><path d="M277 54 l8 8 l15 -16" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>';
+  const svg = '<svg class="ra" xmlns="http://www.w3.org/2000/svg" viewBox="20 20 330 280" width="100%" height="100%" aria-hidden="true" focusable="false">' + css
+    + '<circle cx="190" cy="170" r="128" fill="#ffffff" opacity=".55"/><ellipse cx="190" cy="292" rx="150" ry="7" fill="#0d0d0d" opacity=".08"/>'
+    + barista + counter
+    + '<g class="' + (still ? '' : 'ra-cup') + '"' + (still ? ' transform="translate(' + cup[0] + ' ' + cup[1] + ')"' : '') + '><g transform="scale(1.25)">' + cupSvg + '</g></g>'
+    + arm('ra-ab', RA_SB, hb, SKIN_B, '#ffffff') + hand('ra-hb', hb, SKIN_B)
+    + '<g class="' + (still ? '' : 'ra-cust') + '">' + custBody + '</g>'
+    + (still ? arm('', RA_SC, hc, SKIN_C, '#0d0d0d') + hand('', hc, SKIN_C) : '<g>' + arm('ra-ac', RA_SC, hc, SKIN_C, '#0d0d0d').replace('<circle', '<circle class="ra-cust"') + hand('ra-hc', hc, SKIN_C) + '</g>')
+    + tick + '</svg>';
+  return (raCache[key] = svg);
+}
 // Every product photo on the site (landing sections, FULL MENU, product view, checkout) is the POS photo; a POS product
 // without a photo shows its 2D 20FIT illustration. The site keeps no menu photos of its own.
 const photosFor = it => (it.image_url ? [it.image_url] : [productArt(it.name, it.category)]);
@@ -241,6 +311,8 @@ const OS_CSS = '@keyframes fxOsPulse{0%,100%{opacity:1}50%{opacity:.35}}.fx-os-p
   + '@keyframes fxOsRing{0%{box-shadow:0 0 0 0 rgba(18,140,74,.45),0 18px 44px rgba(18,140,74,.35)}100%{box-shadow:0 0 0 26px rgba(18,140,74,0),0 18px 44px rgba(18,140,74,.35)}}'
   + '.fx-os-ready{animation:fxOsPop .6s cubic-bezier(.2,.8,.2,1) both,fxOsRing 1.8s ease-out .6s infinite}'
   + '@keyframes fxOsSk{0%,100%{opacity:.55}50%{opacity:1}}.fx-os-sk{animation:fxOsSk 1.2s ease-in-out infinite}.fx-os-btn:hover{filter:brightness(.94)}'
+  + '@keyframes fxOsIn{from{opacity:0;transform:translateY(12px) scale(.96)}to{opacity:1;transform:none}}.fx-os-in{animation:fxOsIn .6s cubic-bezier(.2,.8,.2,1) both}'
+  + '@keyframes fxOsBell{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(12deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(5deg)}}.fx-os-bell{animation:fxOsBell 1.2s ease-in-out infinite;transform-origin:50% 10%}'
   + '@media (max-width:420px){.fx-os-code{font-size:84px!important}}'
   + '@media (prefers-reduced-motion:reduce){.fx-os *{animation:none!important;transition:none!important}}';
 const rp = n => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -705,6 +777,7 @@ class Component extends DCLogic {
   }
   osFetch() {
     const os = this.state.os; if (!os) return;
+    if (os.demo) { this.seeOrder(os.o); return; }  // the pretend order: same READY handling as a fetched one
     const code = os.code, token = this.osToken(code); if (!token) return;
     if (this._osBusy) { this._osAgain = true; return; }
     this._osBusy = true;
@@ -727,8 +800,9 @@ class Component extends DCLogic {
   // ✕ / Back to home: back in the browser history when the page put #order/{CODE} there (the entry below is the site),
   // else just clean the URL. noBack: replace the URL instead (a new overlay opens right after).
   closeStatus(home, noBack) {
-    this.osStop();
-    if (window.OrderNotify) window.OrderNotify.blinkStop();
+    this.osStop(); clearTimeout(this._demoT);
+    if (window.OrderNotify) { window.OrderNotify.blinkStop(); window.OrderNotify.stopRing(); }
+    if (/^#ready-demo/.test(location.hash || '')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} this._lastHash = ''; }
     this.setState(s => ({ os: null, ...(home ? { hist: false, full: false } : {}) }));
     if (!/^#order\//.test(location.hash || '')) return;
     if (!noBack && this._osBack && history.length > 1) { this._osBack = false; try { history.back(); } catch (e) {} return; }
@@ -755,16 +829,53 @@ class Component extends DCLogic {
     const prev = h[i]; if (prev.status === o.status && prev.queue_code === o.queue_code && prev.updated_at === o.updated_at) return;
     const next = h.slice(); next[i] = { ...prev, ...o }; this.setState({ hList: next });
   }
-  // READY → once per order (OrderNotify remembers the codes): chime + vibration, blinking tab title while hidden and
-  // the browser notification when the visitor allowed it. Orders that were ready hours ago are only marked.
+  // READY (brief 2026-12-02): until the customer taps "Got it" (OrderNotify.ack) the phone rings — a ding 3× with a
+  // vibration each time (Android) — every time the tab is visible again; the browser notification and the blinking tab
+  // title only once per order (OrderNotify.markNotified). Orders that were ready hours ago are only marked.
   seeOrder(o) {
-    const N = window.OrderNotify; if (!N || !o || o.kind === 'venue' || o.status !== 'ready' || N.isNotified(o.code)) return;
-    N.markNotified(o.code);
-    const at = Date.parse(o.updated_at || o.created_at || '') || Date.now(); if (Date.now() - at > 3 * 36e5) return;
+    const N = window.OrderNotify; if (!N || !o || o.kind === 'venue' || o.status !== 'ready') return;
+    const at = Date.parse(o.updated_at || o.created_at || '') || Date.now(), fresh = Date.now() - at <= 3 * 36e5;
     const L = API().orderLang(o), code = o.queue_code ? '#' + o.queue_code : o.code;
-    N.chime(); N.vibrate();
-    if (N.hidden()) N.blinkStart(T('os_title_ready', null, L));
-    N.showReady(o.code, T('os_notif_title', { code }, L), T('os_notif_body', null, L));
+    if (!N.isNotified(o.code)) {
+      N.markNotified(o.code);
+      if (fresh) { if (N.hidden()) N.blinkStart(T('os_title_ready', null, L)); N.showReady(o.code, T('os_notif_title', { code }, L), T('os_notif_body', null, L)); }
+    }
+    this._rang = this._rang || {};
+    if (!fresh || N.isAcked(o.code) || this._rang[o.code]) return;
+    this._rang[o.code] = true;
+    // the READY block (animation, text, Got it) into view on the status page of this order
+    if (this.state.os && this.state.os.code === o.code) setTimeout(() => { const el = document.querySelector('.fx-os-stage'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: reduceMotionNow() ? 'auto' : 'smooth' }); }, 120);
+    N.ring(o.code).then(r => { if (r && r.sound === 'blocked') this.setState({ osBlocked: o.code }); });
+  }
+  // Got it / I'm on my way: dings + vibration stop and never come back for this order.
+  osAck(code) { const N = window.OrderNotify; if (N) { N.ack(code); N.blinkStop(); } this.setState({ osAcked: code, osBlocked: null }); }
+  // "Tap to turn on sound": the tap unlocks the audio, then the ding plays (READY not acknowledged yet) or a short test ding.
+  osTapSound(o) {
+    const N = window.OrderNotify; if (!N) return;
+    const ready = o && o.status === 'ready' && !N.isAcked(o.code);
+    (ready ? N.tapSound(o.code) : N.unlock().then(ok => { if (ok && !N.muted()) N.chime(); return { sound: ok ? 'played' : 'blocked' }; }))
+      .then(r => this.setState({ osBlocked: r && r.sound === 'blocked' ? (o ? o.code : null) : null, osSnd: Date.now() }));
+  }
+  // Screen Wake Lock while the customer waits on the status page (paid … ready until "Got it"); released otherwise.
+  osWake() {
+    const N = window.OrderNotify; if (!N) return;
+    const os = this.state.os, o = os && os.o, g = o ? osStage(o) : '';
+    const want = !!(o && document.visibilityState === 'visible' && (['paid', 'claim', 'queue', 'making'].includes(g) || (g === 'ready' && !N.isAcked(o.code))));
+    if (want !== !!this._wl) { this._wl = want; if (want) N.wakeOn(); else N.wakeOff(); }
+  }
+  // cafe.20fit.id/#ready-demo (or #ready-demo/{seconds}): the status page with a pretend order (nothing is ordered, no
+  // server call) that turns READY after 12 s, to check the sound, vibration, notification and animation on a real phone.
+  openReadyDemo(sec) {
+    const now = new Date().toISOString(), code = 'DEMO-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+    const o = { kind: 'order', code, demo: true, type: 'pickup', order_origin: 'grab', status: 'preparing', payment_status: 'paid', payment_method: 'qris', is_open: true, queue_code: 'A23',
+      customer_name: 'Demo', created_at: now, updated_at: now, paid_at: now, queued_at: now, total: 38000, items: [{ name: 'Iced Latte', qty: 1, price: 38000, subtotal: 38000, options: null }], timeline: [{ to: 'received', at: now }, { to: 'preparing', at: now }] };
+    this.osStop(); clearTimeout(this._demoT);
+    this.setState({ os: { code, o, demo: true, loading: false, at: Date.now() }, checkout: false, full: false, hist: false, sel: null, optFor: null, cl: null });
+    this._demoT = setTimeout(() => {
+      const os = this.state.os; if (!os || os.code !== code) return;
+      const r = { ...os.o, status: 'ready', updated_at: new Date().toISOString(), timeline: os.o.timeline.concat([{ to: 'ready', at: new Date().toISOString() }]) };
+      this.setState({ os: { ...os, o: r, at: Date.now() } }); this.seeOrder(r);
+    }, (sec || 12) * 1000);
   }
   // "Order again": the same items (and add-ons when they still exist) at the CURRENT web menu prices; items no longer
   // on the menu or sold out are skipped with a short note. Then the cart opens.
@@ -848,6 +959,18 @@ class Component extends DCLogic {
       style: { all: 'unset', cursor: 'pointer', alignSelf: 'flex-end', minHeight: 36, padding: '0 12px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 6, background: muted ? '#f1f0ed' : '#0d0d0d', color: muted ? '#5a5a5a' : '#fff', ...mono, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase' } },
       h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M4 9h4l5-4v14l-5-4H4z' }), muted ? h('path', { d: 'M17 9l5 6M22 9l-5 6' }) : h('path', { d: 'M17 8a5 5 0 0 1 0 8M19.5 5.5a8.5 8.5 0 0 1 0 13' })),
       muted ? x('os_sound_off') : x('os_sound_on')) : null;
+    // "Tap to turn on sound": the browser has not allowed sound on this page yet (no tap yet, or the iPhone suspended it in
+    // the background). big = the READY version (red, ringing bell); otherwise a compact dark one while waiting.
+    const soundTap = big => {
+      if (!N || !cur || N.muted() || (big && N.isAcked(o.code))) return null;
+      if (N.soundReady() && !(big && this.state.osBlocked === o.code)) return null;
+      return h('button', { key: 'tap', type: 'button', onClick: () => this.osTapSound(o), className: 'fx-os-btn fx-os-tap', style: { all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 14, width: '100%', padding: big ? '18px' : '12px 14px', borderRadius: big ? 22 : 16, background: big ? '#e30a2e' : '#0d0d0d', color: '#fff', boxShadow: big ? '0 14px 30px rgba(227,10,46,.3)' : 'none' } },
+        h('span', { 'aria-hidden': true, className: big ? 'fx-os-bell' : '', style: { flex: 'none', width: big ? 46 : 34, height: big ? 46 : 34, borderRadius: 14, background: big ? 'rgba(255,255,255,.18)' : '#e30a2e', display: 'grid', placeItems: 'center' } },
+          h('svg', { width: big ? 24 : 18, height: big ? 24 : 18, viewBox: '0 0 24 24', fill: 'none', stroke: '#fff', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M4 9h4l5-4v14l-5-4H4z' }), h('path', { d: 'M17 8a5 5 0 0 1 0 8M19.5 5.5a8.5 8.5 0 0 1 0 13' }))),
+        h('span', { style: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 } },
+          h('span', { style: { ...cond, fontSize: big ? 24 : 17, lineHeight: 1, letterSpacing: '.03em' } }, x('os_sound_tap')),
+          h('span', { style: { fontSize: big ? 13 : 12, lineHeight: 1.4, color: big ? '#ffe3e7' : '#cfcfcf' } }, x(big ? 'os_sound_tap_ready' : 'os_sound_tap_d'))));
+    };
     const rates = (() => { const r = this.state.rates[o.code] || { food: o.rating_food || 0, service: o.rating_service || 0 };
       const row = (key, label) => h('div', { key, style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } }, h('span', { style: { fontSize: 13, fontWeight: 600, minWidth: 110 } }, label),
         [1, 2, 3, 4, 5].map(n => h('button', { key: n, type: 'button', onClick: () => this.rateOrder(o, key, n), 'aria-label': x('home_rate') + ' ' + n, style: { all: 'unset', cursor: 'pointer', fontSize: 26, lineHeight: 1, padding: '2px', color: n <= (r[key] || 0) ? '#e30a2e' : 'rgba(13,13,13,.18)' } }, '★')));
@@ -870,12 +993,17 @@ class Component extends DCLogic {
       if (o.orders_ahead != null) lines.push(o.orders_ahead > 0 ? x(o.orders_ahead === 1 ? 'os_ahead_one' : 'os_ahead', { n: o.orders_ahead }) : x('os_ahead_none'));
       if (o.eta_minutes != null && o.eta_minutes > 0) lines.push(x('os_eta', { min: Math.round(o.eta_minutes) }));
       if (!lines.length && o.queued_at) lines.push(x('os_queued_since', { time: A.time(o.queued_at, L) }));
-      stage = [art('queue'), ...head(x('os_queue_t'), st.sub), lines.length ? h('div', { key: 'ql', style: { alignSelf: 'center', padding: '8px 14px', borderRadius: 999, background: '#f1f0ed', ...mono, fontSize: 12, letterSpacing: '.06em', textAlign: 'center' } }, lines.join(' · ')) : null];
+      stage = [art('queue'), ...head(x('os_queue_t'), st.sub), lines.length ? h('div', { key: 'ql', style: { alignSelf: 'center', padding: '8px 14px', borderRadius: 999, background: '#f1f0ed', ...mono, fontSize: 12, letterSpacing: '.06em', textAlign: 'center' } }, lines.join(' · ')) : null, soundTap(false)].filter(Boolean);
     } else if (g === 'making') {
-      stage = [art('making'), ...head(x('os_making_t'), x('os_making_d'))];
+      stage = [art('making'), ...head(x('os_making_t'), x('os_making_d')), soundTap(false)].filter(Boolean);
     } else if (g === 'ready') {
-      stage = [h('div', { key: 'ok', 'aria-hidden': true, className: 'fx-os-ready', style: { alignSelf: 'center', width: 120, height: 120, borderRadius: '50%', background: '#128c4a', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 64, fontWeight: 800, boxShadow: '0 18px 44px rgba(18,140,74,.35)' } }, '✓'),
-        ...head(x('os_ready_t'), x('os_ready_d', { code: qcode }), '#128c4a')];
+      // READY (brief 2026-12-02): the pickup animation, then "Got it" stops the dings / vibration for good
+      const acked = !N || N.isAcked(o.code);
+      stage = [soundTap(true),
+        h('div', { key: 'ra', role: 'img', 'aria-label': x('os_ready_art'), className: 'fx-os-in fx-os-ra', style: { width: 'min(300px, 74vw)', aspectRatio: '330 / 280', alignSelf: 'center' }, dangerouslySetInnerHTML: { __html: readyArt(reduceMotionNow()) } }),
+        ...head(x('os_ready_t'), x('os_ready_d', { code: qcode }), '#128c4a'),
+        !acked ? h('div', { key: 'ack', style: { display: 'flex' } }, btn(x('os_ready_ack'), () => this.osAck(o.code), '', 'ack'))
+          : h('div', { key: 'acked', role: 'status', style: { alignSelf: 'center', ...mono, fontSize: 12, letterSpacing: '.08em', textTransform: 'uppercase', color: '#128c4a' } }, '✓ ' + x('os_ready_acked'))].filter(Boolean);
     } else if (g === 'done') {
       stage = [h('div', { key: 'ok', 'aria-hidden': true, style: { alignSelf: 'center', width: 84, height: 84, borderRadius: '50%', background: '#0d0d0d', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 40 } }, '✓'),
         ...head(x('os_done_t'), x('os_done_d')),
@@ -921,7 +1049,7 @@ class Component extends DCLogic {
         h('div', { style: { ...cond, fontSize: 19, lineHeight: 1.05 } }, x('os_notify_t')),
         h('div', { style: { fontSize: 13, lineHeight: 1.45, color: '#cfcfcf' } }, x('os_notify_d')),
         h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-          h('button', { type: 'button', onClick: () => N.ask().then(() => { this.setState({ osPerm: N.permission() }); if (N.permission() === 'granted' && N.pushSubscribe) N.pushSubscribe(o.code, this.osToken(o.code), API().orderLang({ code: o.code })); }), style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 16px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', background: '#e30a2e', ...cond, fontSize: 16, letterSpacing: '.04em' } }, x('os_notify_on')),
+          h('button', { type: 'button', onClick: () => N.ask().then(() => { this.setState({ osPerm: N.permission() }); if (N.permission() === 'granted' && N.pushSubscribe && !o.demo) N.pushSubscribe(o.code, this.osToken(o.code), API().orderLang({ code: o.code })); }), style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 16px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', background: '#e30a2e', ...cond, fontSize: 16, letterSpacing: '.04em' } }, x('os_notify_on')),
           h('button', { type: 'button', onClick: () => { N.dismissAsk(); this.setState({ osPerm: 'no' }); }, style: { all: 'unset', cursor: 'pointer', minHeight: 40, padding: '0 12px', display: 'inline-flex', alignItems: 'center', fontSize: 13, color: '#cfcfcf', textDecoration: 'underline' } }, x('os_notify_later'))))) 
       : (N && cur && perm === 'granted' && g !== 'done') ? h('div', { key: 'opt', style: { ...mono, fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: '#128c4a', textAlign: 'center' } }, '✓ ' + x('os_notify_active')) : null;
 
@@ -940,13 +1068,13 @@ class Component extends DCLogic {
 
     const hero = h('div', { key: 'hero', style: { boxSizing: 'border-box', borderRadius: 28, padding: '20px 20px 22px', background: g === 'ready' ? '#128c4a' : '#0d0d0d', color: '#fff', display: 'flex', flexDirection: 'column', gap: 6, position: 'relative', overflow: 'hidden', transition: 'background .4s' } },
       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
-        h('span', { style: { ...mono, fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: g === 'ready' ? '#fff' : '#ff4d6a', fontWeight: 600 } }, this.typeLabel(o, L)),
+        h('span', { style: { ...mono, fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: g === 'ready' ? '#fff' : '#ff4d6a', fontWeight: 600 } }, (o.demo ? 'DEMO · ' : '') + this.typeLabel(o, L)),
         h('span', { style: { ...A.pillStyle(st), ...(g === 'ready' ? { background: '#fff', color: '#128c4a' } : {}) } }, st.pill)),
       h('div', { style: { ...mono, fontSize: 11, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,.6)', marginTop: 8 } }, o.queue_code ? x('co_queue_code') : x('co_order_code')),
       h('div', { className: o.queue_code ? 'fx-os-code' : '', style: { ...cond, fontSize: o.queue_code ? 96 : 52, lineHeight: .9, letterSpacing: '.02em', overflowWrap: 'anywhere' } }, qcode),
       h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', fontSize: 14, color: 'rgba(255,255,255,.8)', marginTop: 4 } }, h('span', { style: { fontWeight: 700, color: '#fff', overflowWrap: 'anywhere' } }, o.customer_name || ''), o.queue_code ? h('span', { style: { ...mono, fontSize: 12 } }, o.code) : null));
 
-    return wrap([hero, h('div', { key: 'stage', style: { ...card, padding: '20px 18px', gap: 14 } }, soundBtn, ...stage), optIn, stepper, self, list, live,
+    return wrap([hero, h('div', { key: 'stage', className: 'fx-os-stage', style: { ...card, padding: '20px 18px', gap: 14, scrollMarginTop: 76 } }, soundBtn, ...stage), optIn, stepper, self, list, live,
       g !== 'done' && !['cancelled', 'unclaimed', 'payfail', 'expired'].includes(g) ? h('button', { key: 'home', type: 'button', onClick: home, style: { all: 'unset', cursor: 'pointer', alignSelf: 'center', minHeight: 44, padding: '0 16px', display: 'inline-flex', alignItems: 'center', fontSize: 14, fontWeight: 700, color: '#5a5a5a', textDecoration: 'underline', textUnderlineOffset: 4 } }, x('os_back_home')) : null]);
   }
   // ---- purchase history (cafe_get_my_orders) ----
@@ -1056,7 +1184,7 @@ class Component extends DCLogic {
   // so its music never runs underneath the ordering flow or while scrolling through the menu.
   vidLive() { const st = this.state; return !!this.vidSeen && !st.checkout && !st.full && !st.hist && !st.sel && !st.cl && !st.os && document.visibilityState === 'visible'; }
   ctlVid() { const v = this.vid.current; if (!v) return; v.muted = !this.state.sound; if (this.vidLive()) { if (v.paused) v.play().catch(() => { if (!v.muted) { v.muted = true; this.setState({ sound: false }); v.play().catch(() => {}); } }); } else if (!v.paused) v.pause(); }
-  componentDidUpdate() { this.syncVid(); const ov = this.overlayOpen(); if (ov !== this._ov) { this._ov = ov; this.ctlCareVid(); } this.viewTabs(); }
+  componentDidUpdate() { this.syncVid(); const ov = this.overlayOpen(); if (ov !== this._ov) { this._ov = ov; this.ctlCareVid(); } this.viewTabs(); this.osWake(); }
   // Product viewer filter: on open nudge the chips once (more categories to the right), and keep the chosen chip in view.
   viewTabs() {
     const open = !!this.state.sel, tab = this.state.tab;
@@ -1078,6 +1206,16 @@ class Component extends DCLogic {
   componentDidMount() {
     // EN | ID switch (tools/src/i18n.js): re-render every text on change
     this._onLang = () => this.setState({ lang: I18N.lang() }); window.addEventListener('20fit-lang', this._onLang);
+    // back on the tab: a READY order that was not acknowledged rings again (seeOrder on the next fetch); wake lock again
+    this._osRe = () => { if (document.visibilityState === 'visible') { this._rang = {}; if (this.state.os && this.state.os.demo) this.osFetch(); } this.osWake(); };
+    document.addEventListener('visibilitychange', this._osRe);
+    // a tap anywhere unlocked the sound after READY was blocked → ring now (until "Got it")
+    this._osSnd = () => {
+      const N = window.OrderNotify, b = this.state.osBlocked;
+      if (b && N && N.soundReady() && !N.ringing() && !N.isAcked(b)) { this.setState({ osBlocked: null }); N.ring(b); return; }
+      this.setState({ osSnd: Date.now() });
+    };
+    ['20fit-order-sound', '20fit-order-ring', '20fit-order-ack'].forEach(ev => window.addEventListener(ev, this._osSnd));
     this._tabsHintT = setInterval(() => this.hintTabs(false), 1500);
     // A product photo that fails to load (e.g. a POS upload that no longer exists) shows the neutral
     // 20FIT CAFE placeholder instead of a broken-image icon. Capture phase: image errors do not bubble.
@@ -1143,13 +1281,15 @@ class Component extends DCLogic {
       // Counter Claim QR: #claim/{token} (or /claim/{token}) → Claim Order screen (Fase 3).
       const cq = h.match(/^#claim\/([A-Za-z0-9_-]{8,64})$/) || (location.pathname || '').match(/^\/claim\/([A-Za-z0-9_-]{8,64})\/?$/);
       if (cq) { this.openClaim(cq[1]); return; }
+      const dq = h.match(/^#ready-demo(?:\/(\d{1,2}))?$/);
+      if (dq) { this.openReadyDemo(dq[1] ? Number(dq[1]) : 12); return; }
       const open = API().payOpenGet();
       if (mm) {
         const code = mm[1].toUpperCase();
         if (open && open.code === code && open.token) { if (this.state.os) this.osStop(); this.setState({ os: null, resume: { code, token: open.token }, checkout: true, full: false, sel: null, mode: 'grab' }); return; }
         this.openStatus(code); return;
       }
-      if (this.state.os) { this.osStop(); this.setState({ os: null }); if (window.OrderNotify) window.OrderNotify.blinkStop(); }
+      if (this.state.os) { this.osStop(); this.setState({ os: null }); if (window.OrderNotify) { window.OrderNotify.blinkStop(); window.OrderNotify.stopRing(); } }
       // Back from the status page lands on the page under it: the homepage, never FULL MENU again (#menu of a table QR).
       if (/^#order\//.test(prev) && (h === '#menu' || h === '#order')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} this._lastHash = ''; return; }
       if (h === '#menu' || h === '#order') { if (!this.state.checkout) this.openFullMenu(); }

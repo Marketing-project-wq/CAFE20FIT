@@ -1,14 +1,24 @@
 /* 20FIT Cafe web: "your order is ready" signals (window.OrderNotify), used by the order status page (root.logic.js).
  *
+ * READY alert (brief 2026-12-02 "NOTIFIKASI ORDER READY: BUNYI + GETAR + ANIMASI"), until the customer taps "Got it"
+ * (acknowledged codes in localStorage 20fit-order-ack, so it never comes back after that, also not after a reload):
+ *  - ring(): a short friendly "ding" (WebAudio, synthesised: no audio file to download) 3× with short gaps, each time
+ *    with navigator.vibrate(PATTERN). Browsers only allow sound after the visitor touched the page: the AudioContext is
+ *    created / resumed and a silent buffer played on every tap or key press (any button of the order flow: Continue,
+ *    pay, Notify me…), so it is unlocked long before READY. When the browser still refuses (no tap on this page yet,
+ *    iPhone suspended the audio while the tab was in the background) ring() reports 'blocked' and the page shows
+ *    "Tap to turn on sound": that tap unlocks the audio and rings. Mute toggle: 20fit-order-sound (sound only).
+ *    Vibration: Android Chrome only (iPhone Safari has no navigator.vibrate: skipped without error); the phone's
+ *    silent / vibrate mode is respected (WebAudio follows the ring/silent switch on iPhone).
+ *  - stopRing() / ack(code): stops the dings and the vibration (navigator.vibrate(0)).
+ *  - wakeOn() / wakeOff(): Screen Wake Lock while the customer waits on the status page (re-taken when the tab returns).
  * Once per order (codes kept in localStorage 20fit-order-notified, so a reload never repeats it):
- *  - a short chime (WebAudio, no audio file) + navigator.vibrate. Browsers only allow sound after the visitor has
- *    touched the page: the AudioContext is created / resumed on the first tap or key press. Mute toggle: 20fit-order-sound.
  *  - the tab title blinks ("✅ Order Ready! — 20FIT Cafe") while the tab is hidden; the normal title (I18N meta_title)
  *    comes back as soon as the tab is visible again.
  *  - a browser notification, only when the visitor allowed it from the opt-in card (Notification.requestPermission()
  *    is called only on that tap, and never again after a denial). Shown through the service worker /sw.js so it also
  *    appears while the tab is in the background; tapping it opens /#order/{CODE}.
- * True Web Push (browser / tab closed) needs a push server + VAPID keys on the backend and is not built here.
+ * Web Push (tab / browser closed): pushSubscribe() below + admin.20fit.id lib/cafePush.ts (needs its VAPID keys).
  * Loaded as a plain script before the page logic (no build step), like cafe-api.js.
  */
 (function () {
@@ -34,39 +44,119 @@
     lsSet(NOTIFIED_KEY, JSON.stringify(l.slice(-200))); return true;
   }
 
-  // ---------- sound (unlocked by the first tap / key press) ----------
+  // ---------- sound (unlocked by every tap / key press) ----------
   var ctx = null;
   var UNLOCK = ['pointerdown', 'keydown', 'touchend', 'click'];
+  // Inside a tap: create / resume the AudioContext and play one silent sample (older iPhones only unlock on a real play).
   function unlock() {
     try {
-      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return stopUnlock();
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return Promise.resolve(false);
       if (!ctx) ctx = new AC();
-      if (ctx.state === 'suspended') ctx.resume().then(function () { if (ctx.state === 'running') stopUnlock(); }).catch(function () {});
-      else if (ctx.state === 'running') stopUnlock();
-    } catch (e) {}
+      try { var b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch (e) {}
+      if (ctx.state !== 'running' && ctx.resume) return ctx.resume().then(function () { return ctx.state === 'running'; }, function () { return false; });
+      return Promise.resolve(ctx.state === 'running');
+    } catch (e) { return Promise.resolve(false); }
   }
-  function stopUnlock() { UNLOCK.forEach(function (ev) { window.removeEventListener(ev, unlock, true); }); }
-  UNLOCK.forEach(function (ev) { window.addEventListener(ev, unlock, { capture: true, passive: true }); });
+  // Kept on for the whole visit: iPhone suspends the audio again in the background, the next tap wakes it up.
+  UNLOCK.forEach(function (ev) { window.addEventListener(ev, function () { if (!ctx || ctx.state !== 'running') unlock().then(function (okk) { if (okk) emit('20fit-order-sound', null); }); }, { capture: true, passive: true }); });
   function muted() { return lsGet(SOUND_KEY) === 'off'; }
-  function setMuted(m) { lsSet(SOUND_KEY, m ? 'off' : null); try { window.dispatchEvent(new CustomEvent('20fit-order-sound')); } catch (e) {} }
+  function setMuted(m) { lsSet(SOUND_KEY, m ? 'off' : null); if (m) stopSound(); try { window.dispatchEvent(new CustomEvent('20fit-order-sound')); } catch (e) {} }
   function soundReady() { return !!ctx && ctx.state === 'running'; }
-  // Two soft bell notes (~0.7 s). Returns true when it played.
+  // Without a tap the browser may still let a context that was unlocked before resume (e.g. back from the background).
+  function wake() {
+    if (!ctx) return Promise.resolve(false);
+    if (ctx.state === 'running') return Promise.resolve(true);
+    var t = new Promise(function (r) { setTimeout(function () { r(false); }, 400); });
+    var res = ctx.resume ? ctx.resume().then(function () { return ctx.state === 'running'; }, function () { return false; }) : Promise.resolve(false);
+    return Promise.race([res, t]).then(function (okk) { return okk || ctx.state === 'running'; });
+  }
+  var nodes = [];
+  // One friendly "ding-dong" (two soft bell notes, ~0.8 s). Returns true when it played.
   function chime() {
     if (muted() || !soundReady()) return false;
     try {
       var t = ctx.currentTime;
-      [[987.8, 0], [1318.5, 0.17]].forEach(function (n) {
+      [[987.8, 0, 0.26], [1318.5, 0.18, 0.22], [1975.5, 0.18, 0.05]].forEach(function (n) {
         var o = ctx.createOscillator(), g = ctx.createGain();
         o.type = 'sine'; o.frequency.value = n[0];
         g.gain.setValueAtTime(0.0001, t + n[1]);
-        g.gain.exponentialRampToValueAtTime(0.22, t + n[1] + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + n[1] + 0.55);
-        o.connect(g); g.connect(ctx.destination); o.start(t + n[1]); o.stop(t + n[1] + 0.6);
+        g.gain.exponentialRampToValueAtTime(n[2], t + n[1] + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + n[1] + 0.7);
+        o.connect(g); g.connect(ctx.destination); o.start(t + n[1]); o.stop(t + n[1] + 0.75);
+        nodes.push(o); o.onended = function () { nodes = nodes.filter(function (x) { return x !== o; }); };
       });
       return true;
     } catch (e) { return false; }
   }
-  function vibrate() { try { if (navigator.vibrate) return navigator.vibrate([180, 90, 180]); } catch (e) {} return false; }
+  function stopSound() { nodes.forEach(function (o) { try { o.stop(); } catch (e) {} }); nodes = []; }
+  // Android Chrome: buzz–buzz–long buzz. iPhone Safari has no navigator.vibrate: nothing happens, no error.
+  var PATTERN = [300, 150, 300, 150, 500];
+  function canVibrate() { return typeof navigator.vibrate === 'function'; }
+  function vibrate(p) { try { if (canVibrate()) return navigator.vibrate(p || PATTERN); } catch (e) {} return false; }
+
+  // ---------- READY alert: 3 rounds of ding + vibration, until "Got it" ----------
+  var ACK_KEY = '20fit-order-ack';            // [{ code, at }] READY alerts the customer acknowledged ("Got it")
+  function ackList() { var l; try { l = JSON.parse(lsGet(ACK_KEY) || '[]'); } catch (e) { l = []; } var cut = Date.now() - 30 * 864e5; return Array.isArray(l) ? l.filter(function (x) { return x && x.code && (x.at || 0) > cut; }) : []; }
+  function isAcked(code) { return ackList().some(function (x) { return x.code === code; }); }
+  var ringT = [], ringCode = null, lastRing = { code: null, sound: null, vibrate: false, rounds: 0 };
+  function emit(name, detail) { try { window.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {} }
+  function stopRing() {
+    ringT.forEach(clearTimeout); ringT = []; ringCode = null; stopSound();
+    try { if (canVibrate()) navigator.vibrate(0); } catch (e) {}
+    emit('20fit-order-ring', { ringing: false });
+  }
+  function ringing() { return !!ringCode; }
+  // rounds × (ding + vibration), gap ms. Resolves { sound: 'played' | 'muted' | 'blocked' | 'none', vibrate }.
+  function ring(code, opts) {
+    opts = opts || {};
+    if (!code || isAcked(code)) return Promise.resolve({ sound: 'none', vibrate: false });
+    stopRing(); ringCode = code;
+    var rounds = opts.rounds || 3, gap = opts.gap || 2000;
+    var res = { code: code, sound: muted() ? 'muted' : 'none', vibrate: false, rounds: 0 };
+    emit('20fit-order-ring', { ringing: true, code: code });
+    return (muted() ? Promise.resolve(false) : wake()).then(function (canSound) {
+      if (ringCode !== code) return res;
+      if (!muted()) res.sound = canSound ? 'played' : 'blocked';
+      if (res.sound === 'blocked') emit('20fit-order-sound-blocked', { code: code });
+      for (var i = 0; i < rounds; i++) (function (i) {
+        ringT.push(setTimeout(function () {
+          if (ringCode !== code) return;
+          if (canSound) chime();
+          if (vibrate(PATTERN)) res.vibrate = true;
+          res.rounds = i + 1; lastRing = res;
+          if (i === rounds - 1) ringT.push(setTimeout(function () { if (ringCode === code) { ringCode = null; emit('20fit-order-ring', { ringing: false }); } }, 1500));
+        }, i * gap));
+      })(i);
+      lastRing = res; return res;
+    });
+  }
+  // From the "Tap to turn on sound" banner (a tap, so the browser allows it): unlock and ring again.
+  function tapSound(code) {
+    if (muted()) setMuted(false);
+    return unlock().then(function (okk) { emit('20fit-order-sound', null); if (!okk) return { sound: 'blocked' }; return ring(code); });
+  }
+  function ack(code) {
+    stopRing();
+    if (code && !isAcked(code)) { var l = ackList(); l.push({ code: code, at: Date.now() }); lsSet(ACK_KEY, JSON.stringify(l.slice(-200))); }
+    emit('20fit-order-ack', { code: code });
+  }
+
+  // ---------- Screen Wake Lock while waiting on the status page ----------
+  var wl = null, wlWant = false;
+  function wakeOn() {
+    wlWant = true;
+    if (wl || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    try {
+      navigator.wakeLock.request('screen').then(function (l) {
+        if (!wlWant) { l.release().catch(function () {}); return; }
+        wl = l; l.addEventListener && l.addEventListener('release', function () { if (wl === l) wl = null; });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function wakeOff() { wlWant = false; if (wl) { try { wl.release().catch(function () {}); } catch (e) {} wl = null; } }
+  function wakeActive() { return !!wl; }
+  // the browser drops the lock when the tab is hidden: take it again when the customer comes back
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && wlWant) wakeOn(); });
 
   // ---------- blinking tab title while the tab is hidden ----------
   var blinkT = null, blinkText = '';
@@ -119,7 +209,7 @@
   function showReady(code, title, body) {
     if (permission() !== 'granted') return Promise.resolve(false);
     var url = '/#order/' + encodeURIComponent(code);
-    var opts = { body: body || '', tag: '20fit-order-' + code, renotify: true, icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', lang: document.documentElement.lang || 'en', data: { url: url } };
+    var opts = { body: body || '', tag: '20fit-order-' + code, renotify: true, requireInteraction: true, vibrate: PATTERN, icon: '/icons/icon-192.png', badge: '/icons/favicon-32.png', lang: document.documentElement.lang || 'en', data: { url: url } };
     var direct = function () {
       try { var n = new Notification(title, opts); n.onclick = function () { try { window.focus(); } catch (e) {} location.hash = '#order/' + code; n.close(); }; return true; } catch (e) { return false; }
     };
@@ -158,7 +248,9 @@
 
   window.OrderNotify = {
     isNotified: isNotified, markNotified: markNotified,
-    chime: chime, vibrate: vibrate, muted: muted, setMuted: setMuted, soundReady: soundReady,
+    chime: chime, vibrate: vibrate, canVibrate: canVibrate, PATTERN: PATTERN, muted: muted, setMuted: setMuted, soundReady: soundReady, unlock: unlock,
+    ring: ring, stopRing: stopRing, ringing: ringing, lastRing: function () { return lastRing; }, tapSound: tapSound, ack: ack, isAcked: isAcked,
+    wakeOn: wakeOn, wakeOff: wakeOff, wakeActive: wakeActive,
     blinkStart: blinkStart, blinkStop: blinkStop, blinking: blinking, hidden: hidden,
     supported: supported, permission: permission, canAsk: canAsk, dismissAsk: dismissAsk, ask: ask, showReady: showReady, swReg: swReg, pushSubscribe: pushSubscribe
   };
