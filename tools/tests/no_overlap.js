@@ -1,7 +1,7 @@
 /*
  * Nothing floats under the fixed bars (developer 2026-12-01: the hero product card sat under the CHECKOUT bar).
  * For several screen sizes and scroll positions: with a cart (and an active-order bar), no visible card marked
- * data-avoid-bar overlaps the cart bar / active-order bar; without a cart the hero card is visible.
+ * data-avoid-bar overlaps the cart bar / active-order bar; no product card floats over the hero (developer 2026-12-02).
  *
  *   python3 -m http.server 8092 --bind 127.0.0.1      (from the repo root)
  *   node tools/tests/no_overlap.js [http://127.0.0.1:8092/] [screenshot folder]
@@ -25,8 +25,8 @@ const SIZES = [[1000, 625], [1280, 720], [1440, 900], [768, 1024], [390, 844]];
     await p.route('https://admin.20fit.id/**', r => r.fulfill({ status: 204, body: '' }));
     await p.goto(BASE, { waitUntil: 'load' }); await sleep(5000);
     if (!menuId) menuId = await p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('20fit-menu-cache-v2') || 'null') || {}).items.find(i => i.available !== false && !(i.addons || []).length).id; } catch (e) { return null; } });
-    const vis = await p.evaluate(() => { const e = document.querySelector('.fx-need'); return !!e && !e.classList.contains('fx-under-bar'); });
-    ok(vis, `${w}×${h}: no cart → hero product card visible`);
+    // developer 2026-12-02: no drink card floats over the hero video
+    ok(await p.evaluate(() => !document.querySelector('.fx-need')), `${w}×${h}: no product card over the hero`);
     await p.evaluate(id => localStorage.setItem('20fit-cart', JSON.stringify({ [id]: { id, opts: [], qty: 2 } })), menuId);
     await p.reload({ waitUntil: 'load' }); await sleep(4500);
     let worst = 0;
@@ -48,9 +48,9 @@ const SIZES = [[1000, 625], [1280, 720], [1440, 900], [768, 1024], [390, 844]];
     ok(worst === 0, `${w}×${h}: no visible card under the bar at any scroll position`);
     await p.evaluate(() => window.scrollTo(0, 0)); await sleep(600);
     if (SHOT) await p.screenshot({ path: path.join(SHOT, `no-overlap-${w}.png`) });
-    // cart emptied → the card comes back
+    // cart emptied → the hero badges come back
     await p.evaluate(() => localStorage.setItem('20fit-cart', '{}')); await p.reload({ waitUntil: 'load' }); await sleep(4000);
-    ok(await p.evaluate(() => { const e = document.querySelector('.fx-need'); return !!e && !e.classList.contains('fx-under-bar'); }), `${w}×${h}: cart emptied → card back`);
+    ok(await p.evaluate(() => [...document.querySelectorAll('[data-avoid-bar]')].some(e => !e.classList.contains('fx-under-bar') && e.getBoundingClientRect().width)), `${w}×${h}: cart emptied → hero badges visible`);
     await c.close();
   }
   await b.close();

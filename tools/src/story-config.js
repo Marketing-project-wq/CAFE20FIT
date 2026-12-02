@@ -34,8 +34,6 @@ window.StoryConfig = {
     { id: '07_see', el: 'finale', label: { en: 'See you', id: 'Sampai jumpa' } }
   ],
   needs: ['Fresh', 'Fueling', 'Light energy'],   // same order as the hero chips
-  // CH 01 — the product card under the hero, one per chip (same order as `needs`)
-  heroPicks: [P.coconutHydrate, P.signatureAren, P.tropicalRecovery],
 
   // Menu (filter chips, FULL MENU and the home menu rail). Categories come from the POS; `merge` shows a POS category
   // under another name, `order` sets the order of the groups ('*' = every category not listed). Drinks first.
