@@ -836,7 +836,10 @@ class Component extends DCLogic {
   seeOrder(o) {
     const N = window.OrderNotify; if (!N || !o || o.kind === 'venue') return;
     if (o.status !== 'ready') { if (N.ringing() === o.code) N.stopRing(); return; }  // picked up / cancelled → quiet
-    const at = Date.parse(o.updated_at || o.created_at || '') || Date.now(), fresh = Date.now() - at <= 3 * 36e5;
+    // when it became READY: the timeline entry (the barista's READY step does not touch updated_at, so an order placed
+    // hours earlier looked "old" and never rang — developer 2026-12-02), else ready_at / status_changed_at / updated_at
+    const rt = (o.timeline || []).filter(t => t && t.to === 'ready').pop();
+    const at = Date.parse((rt && rt.at) || o.ready_at || o.status_changed_at || o.updated_at || o.created_at || '') || Date.now(), fresh = Date.now() - at <= 3 * 36e5;
     const L = API().orderLang(o), code = o.queue_code ? '#' + o.queue_code : o.code;
     if (!N.isNotified(o.code)) {
       N.markNotified(o.code);
