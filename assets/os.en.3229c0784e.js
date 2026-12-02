@@ -63,7 +63,7 @@ I18N.add('en', {
   os_pay_due: "Pay before {time} · {min} min left. After that this order is cancelled automatically.",
   os_pay_due_over: "Payment time is over · this order is being cancelled automatically",
   os_ready_ack: "Got it, I'm on my way",
-  os_ready_acked: "See you at the counter",
+  os_ready_acked: "Sound paused for 1 minute · it rings again until your order is picked up",
   os_ready_art: "The barista puts your order on the 20FIT counter and you pick it up",
   os_sound_tap: "Tap to turn on sound",
   os_sound_tap_d: "So you hear a ding when your order is ready.",

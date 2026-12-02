@@ -63,7 +63,7 @@ I18N.add('id', {
   os_pay_due: "Bayar sebelum {time} · sisa {min} menit. Setelah itu order ini otomatis dibatalkan.",
   os_pay_due_over: "Waktu bayar sudah habis · order ini sedang dibatalkan otomatis",
   os_ready_ack: "Oke, saya ke counter",
-  os_ready_acked: "Sampai ketemu di counter",
+  os_ready_acked: "Suara dijeda 1 menit · berbunyi lagi sampai pesananmu diambil",
   os_ready_art: "Barista menaruh pesananmu di counter 20FIT dan kamu mengambilnya",
   os_sound_tap: "Ketuk untuk menyalakan suara",
   os_sound_tap_d: "Supaya kamu dengar bunyi saat pesanan siap.",
