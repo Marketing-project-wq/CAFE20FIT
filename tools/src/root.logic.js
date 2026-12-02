@@ -1009,13 +1009,12 @@ class Component extends DCLogic {
     } else if (g === 'making') {
       stage = [art('making'), ...head(x('os_making_t'), x('os_making_d')), soundTap(false)].filter(Boolean);
     } else if (g === 'ready') {
-      // READY (brief 2026-12-02): the pickup animation, then "Got it" stops the dings / vibration for good
-      const acked = !N || N.isAcked(o.code);
+      // READY: the pickup animation + text; the phone says "Pick up your 20FIT order" 3× with the vibration, again every
+      // 30 s until the barista hands it over (COMPLETE) — no "Got it" button (developer 2026-12-02)
       stage = [soundTap(true),
         h('div', { key: 'ra', role: 'img', 'aria-label': x('os_ready_art'), className: 'fx-os-in fx-os-ra', style: { width: 'min(300px, 74vw)', aspectRatio: '330 / 280', alignSelf: 'center' }, dangerouslySetInnerHTML: { __html: readyArt(reduceMotionNow()) } }),
-        ...head(x('os_ready_t'), x('os_ready_d', { code: qcode }), '#128c4a'),
-        !acked ? h('div', { key: 'ack', style: { display: 'flex' } }, btn(x('os_ready_ack'), () => this.osAck(o.code), '', 'ack'))
-          : h('div', { key: 'acked', role: 'status', style: { alignSelf: 'center', ...mono, fontSize: 12, letterSpacing: '.08em', textTransform: 'uppercase', color: '#128c4a' } }, '✓ ' + x('os_ready_acked'))].filter(Boolean);
+        ...head(x('os_ready_t'), x('os_ready_d', { code: qcode }), '#128c4a')
+      ].filter(Boolean);
     } else if (g === 'done') {
       stage = [h('div', { key: 'ok', 'aria-hidden': true, style: { alignSelf: 'center', width: 84, height: 84, borderRadius: '50%', background: '#0d0d0d', color: '#fff', display: 'grid', placeItems: 'center', fontSize: 40 } }, '✓'),
         ...head(x('os_done_t'), x('os_done_d')),

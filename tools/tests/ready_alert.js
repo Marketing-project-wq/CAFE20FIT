@@ -1,9 +1,10 @@
 /*
  * READY alert on the order status page (brief 2026-12-02 "NOTIFIKASI ORDER READY: BUNYI + GETAR + ANIMASI"), through the
  * demo route cafe.20fit.id/#ready-demo/{s} (a pretend order, no server call, nothing is ordered):
- *  - sound unlocked by a tap before READY → at READY: ding + vibration [300,150,300,150,500] REPEATING until the order
+ *  - sound unlocked by a tap before READY → at READY: voice + vibration [300,150,300,150,500] REPEATING until the order
  *    is picked up (developer 2026-12-02), one browser notification, the pickup animation, wake lock until picked up.
- *  - "Got it": quiet for the pause (1 min, 4 s in the test), then it rings again while the order is still READY.
+ *  - "Pick up your 20FIT order" 3× with the vibration, then 30 s quiet (4 s in the test), again until picked up; no
+ *    "Got it" button (developer 2026-12-02).
  *  - COMPLETE (picked up; demo: #ready-demo/{s}/{pickup s}) → vibrate(0), no more rounds, wake lock released.
  *  - no tap at all (autoplay blocked) → big "Tap to turn on sound"; tapping it rings.
  *  - mute: saved in localStorage, no dings (vibration still).
@@ -30,6 +31,8 @@ const PATTERN = [300, 150, 300, 150, 500];
 // counts what the page asks the browser to do; noVibrate = an iPhone-like browser (no navigator.vibrate)
 const stubs = noVibrate => `(() => {
   window.__osc = 0; window.__vib = []; window.__wl = []; window.__notif = [];
+  window.__voice = 0;  // "Pick up your 20FIT order" played (a decoded clip longer than 0.5 s)
+  if (window.AudioBufferSourceNode) { const st0 = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function () { if (this.buffer && this.buffer.duration > 0.5) window.__voice++; return st0.apply(this, arguments); }; }
   const AC = window.AudioContext; if (AC) { const co = AC.prototype.createOscillator; AC.prototype.createOscillator = function () { window.__osc++; if (window.__dbg) console.log('OSC ' + String(new Error().stack).split(String.fromCharCode(10)).slice(2, 6).join(' | ')); return co.call(this); }; }
   ${noVibrate ? "try { delete Navigator.prototype.vibrate; } catch (e) {} try { Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true }); } catch (e) {}"
     : "Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value: function (p) { window.__vib.push(JSON.stringify(p)); return true; } });"}
@@ -41,7 +44,7 @@ const stubs = noVibrate => `(() => {
   window.__vis = 'visible'; Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => window.__vis });
   Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => window.__vis === 'hidden' });
 })();`;
-const st = p => p.evaluate(() => ({ osc: window.__osc, vib: window.__vib.filter(v => v !== '0'), vibAll: window.__vib.slice(), wl: window.__wl.slice(), notif: window.__notif.slice(), ringing: window.OrderNotify.ringing(),
+const st = p => p.evaluate(() => ({ voice: window.__voice, osc: window.__osc, vib: window.__vib.filter(v => v !== '0'), vibAll: window.__vib.slice(), wl: window.__wl.slice(), notif: window.__notif.slice(), ringing: window.OrderNotify.ringing(),
   text: document.querySelector('.fx-os') ? document.querySelector('.fx-os').innerText : '', art: !!document.querySelector('.fx-os-ra svg.ra'), anim: !!document.querySelector('.fx-os-ra svg.ra style'),
   bigTap: !!document.querySelector('.fx-os-tap') && /blocked|memblokir/i.test(document.querySelector('.fx-os-tap').innerText), tap: !!document.querySelector('.fx-os-tap'),
   mute: localStorage.getItem('20fit-order-sound') }));
@@ -101,48 +104,37 @@ async function page(b, o) {
 (async () => {
   const b = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 
-  console.log('Android-like phone: READY rings until the order is picked up');
+  console.log('Android-like phone: READY says "Pick up your 20FIT order" 3x + vibration, again until picked up');
   let { c, p, errs } = await page(b, { sec: 6, pickup: 40 });
   let s = await st(p);
   ok(s.tap && !s.bigTap, 'waiting: compact "Tap to turn on sound" while the browser has not allowed sound yet');
   ok(s.wl.includes('req'), 'waiting: screen wake lock requested');
-  await p.locator('.fx-os-tap').click(); await sleep(500);
-  s = await st(p); ok(!s.tap && s.osc >= 3, 'tap → sound unlocked (test ding), banner gone');
-  const osc0 = s.osc;
-  await p.evaluate(() => window.OrderNotify.setSnooze(4000));  // "Got it" pause: 4 s here (1 minute on the site)
-  await until(p, () => window.__vib.filter(v => v !== '0').length >= 3, null, 25000); await sleep(600);
+  await p.locator('.fx-os-tap').click(); await sleep(800);
+  s = await st(p); ok(!s.tap, 'tap → sound unlocked, banner gone');
+  await p.evaluate(() => window.OrderNotify.setBurstGap(4000));  // 30 s quiet between the bursts on the site, 4 s here
+  await until(p, () => window.__vib.filter(v => v !== '0').length >= 3, null, 20000); await sleep(600);
   s = await st(p);
   ok(/your order is ready!/i.test(s.text) && /please pick it up at the counter\. show code #a23/i.test(s.text), 'READY text EN + code #A23');
   ok(s.art && s.anim, 'READY pickup animation (SVG + CSS)');
-  ok(s.osc - osc0 >= 9 && s.vib.every(v => v === JSON.stringify(PATTERN)), 'ding + vibration [300,150,300,150,500] each round: ' + s.vib.length + ' rounds, ' + (s.osc - osc0) + ' oscillators');
+  ok(s.voice === 3 && s.vib.length === 3 && s.vib.every(v => v === JSON.stringify(PATTERN)), '"Pick up your 20FIT order" 3× with vibration [300,150,300,150,500]: ' + s.voice + ' voice, ' + s.vib.length + ' vibrations');
+  ok(!(await p.locator('.fx-os button', { hasText: /got it|on my way|oke, saya/i }).count()), 'no "Got it, I\'m on my way" button');
   ok(s.notif.length === 1 && /your order #a23 is ready!/i.test(s.notif[0].t) && s.notif[0].req === true && JSON.stringify(s.notif[0].vibrate) === JSON.stringify(PATTERN), 'one notification "Your order #A23 is ready!" (requireInteraction, vibrate)');
-  ok(await ackBtn(p).isVisible(), '"Got it, I\'m on my way" button visible');
   if (SHOT) await p.screenshot({ path: path.join(SHOT, 'ready-390-en.png') });
-  // nobody touches anything: it keeps ringing (not 3× only)
-  await until(p, () => window.__vib.filter(v => v !== '0').length >= 6, null, 20000);
+  await sleep(2000);
+  ok((await st(p)).voice === 3, 'after the 3 times: quiet (the pause between bursts)');
+  await until(p, () => window.__voice >= 6, null, 15000);
   s = await st(p);
-  ok(s.vib.length >= 6 && s.ringing, 'still ringing after 6 rounds: loops until the order is picked up');
+  ok(s.voice >= 6 && s.vib.length >= 6 && s.ringing, 'not picked up yet → again 3× + vibration (until picked up)');
   ok(!s.wl.includes('rel'), 'READY, not picked up: wake lock kept');
-  // Got it → quiet for the pause, then again (still not picked up)
-  await ackBtn(p).click(); await sleep(500);
-  s = await st(p);
-  ok(!s.ringing && s.vibAll[s.vibAll.length - 1] === '0', '"Got it" → quiet now, vibrate(0)');
-  ok(/sound paused for 1 minute/i.test(s.text) && !(await ackBtn(p).count()), '"Sound paused for 1 minute · it rings again until your order is picked up"');
-  const paused = s.vib.length;
-  await sleep(2500);
-  ok((await st(p)).vib.length === paused, 'quiet during the pause');
-  await until(p, n => window.__vib.filter(v => v !== '0').length > n, paused, 10000);
-  s = await st(p);
-  ok(s.vib.length > paused && s.ringing, 'pause over, order still READY → rings again');
   ok(s.notif.length === 1, 'notification still only once');
   // the barista hands it over (demo: COMPLETE after 40 s) → quiet for good
-  await p.waitForFunction(() => /picked up|enjoy|sudah diambil|selesai/i.test(document.querySelector('.fx-os').innerText) && !window.OrderNotify.ringing(), null, { timeout: 45000 }).catch(() => null);
+  await p.waitForFunction(() => !/your order is ready/i.test(document.querySelector('.fx-os').innerText) && !window.OrderNotify.ringing(), null, { timeout: 45000 }).catch(() => null);
   s = await st(p);
-  const done = s.vib.length;
-  ok(!s.ringing && s.vibAll[s.vibAll.length - 1] === '0', 'order picked up (COMPLETE) → ringing stops, vibrate(0)');
+  const done = s.voice;
+  ok(!s.ringing && s.vibAll[s.vibAll.length - 1] === '0', 'order picked up (COMPLETE) → quiet, vibrate(0)');
   await sleep(6000);
   s = await st(p);
-  ok(s.vib.length === done && s.wl.includes('rel'), 'picked up: no more dings / vibration, wake lock released');
+  ok(s.voice === done && s.wl.includes('rel'), 'picked up: no more voice / vibration, wake lock released');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await c.close();
 
@@ -159,7 +151,7 @@ async function page(b, o) {
   const lag = Math.round((Date.now() - tReady) / 100) / 10;
   await until(p, () => window.__vib.filter(v => v !== '0').length >= 3, null, 20000); await sleep(600);
   s = await st(p);
-  ok(s.vib.length >= 3 && s.osc - r0.osc >= 9, 'server status → ready reaches the open page without a reload (' + lag + ' s) → ding + vibration, repeating');
+  ok(s.vib.length >= 3 && s.voice - r0.voice >= 3, 'server status → ready reaches the open page without a reload (' + lag + ' s) → "Pick up your 20FIT order" 3× + vibration');
   ok(s.art && /your order is ready!/i.test(s.text) && /show code #b07/i.test(s.text), 'READY animation + "Show code #B07"');
   ok(s.notif.length === 1 && /your order #b07 is ready!/i.test(s.notif[0].t), 'notification "Your order #B07 is ready!"');
   setDone('CAFE-R0001');
@@ -177,6 +169,7 @@ async function page(b, o) {
   makeOrder('CAFE-R0002');
   ({ c, p, errs } = await page(b, { order: 'CAFE-R0002' }));
   await p.locator('.fx-os-tap').click(); await sleep(500);
+  await p.evaluate(() => window.OrderNotify.setBurstGap(4000));
   await setVis(p, 'hidden'); await sleep(300);
   setReady('CAFE-R0002');
   await until(p, () => window.__notif.length >= 1, null, 25000); await sleep(3000);
@@ -199,10 +192,11 @@ async function page(b, o) {
   ok(s.bigTap, 'READY with blocked sound → big "Tap to turn on sound"');
   ok(s.vib.length >= 1, 'vibration still tried');
   const o1 = s.osc;
+  const v0 = s.voice;
   await p.locator('.fx-os-tap').click();
-  await until(p, n => window.__osc - n >= 9, o1, 20000); await sleep(800);
+  await until(p, n => window.__voice > n, v0, 40000); await sleep(800);
   s = await st(p);
-  ok(!s.tap && s.osc - o1 >= 9, 'tap → sound on, dings repeating: ' + (s.osc - o1) + ' oscillators');
+  ok(!s.tap && (s.osc > o1 || s.voice > v0), 'tap → sound on (a ding at once, then the voice): ' + (s.osc - o1) + ' ding oscillators, ' + (s.voice - v0) + ' voice');
   if (SHOT) await p.screenshot({ path: path.join(SHOT, 'ready-blocked-tapped-390.png') });
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await c.close();
@@ -227,7 +221,6 @@ async function page(b, o) {
   await sleep(3500);
   s = await st(p);
   ok(/pesananmu sudah siap!/i.test(s.text) && /silakan ambil di counter\. tunjukkan kode #a23/i.test(s.text), 'READY text ID');
-  ok(await ackBtn(p).isVisible(), 'ID button "Oke, saya ke counter"');
   ok(s.notif.length === 1 && /pesanan #a23 siap diambil!/i.test(s.notif[0].t), 'ID notification "Pesanan #A23 siap diambil!"');
   ok(s.art && !s.anim, 'reduced motion: still picture (no animation)');
   if (SHOT) await p.screenshot({ path: path.join(SHOT, 'ready-390-id-still.png') });

@@ -53,6 +53,7 @@
     try {
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return Promise.resolve(false);
       if (!ctx) ctx = new AC();
+      loadVoice();
       try { var b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch (e) {}
       if (ctx.state !== 'running' && ctx.resume) return ctx.resume().then(function () { return ctx.state === 'running'; }, function () { return false; });
       return Promise.resolve(ctx.state === 'running');
@@ -90,6 +91,28 @@
     } catch (e) { return false; }
   }
   function stopSound() { nodes.forEach(function (o) { try { o.stop(); } catch (e) {} }); nodes = []; }
+  // "Pick up your 20FIT order" (developer 2026-12-02; sounds/pick-up-your-20fit-order.mp3, Piper TTS, LJSpeech voice =
+  // public domain). Decoded once into the AudioContext; the ding is the fallback while it loads / if it cannot.
+  var VOICE_URL = '/sounds/pick-up-your-20fit-order.mp3', voiceBuf = null, voiceP = null;
+  function loadVoice() {
+    if (voiceBuf || voiceP || !ctx || typeof fetch !== 'function') return voiceP;
+    voiceP = fetch(VOICE_URL).then(function (r) { if (!r.ok) throw new Error('voice ' + r.status); return r.arrayBuffer(); })
+      .then(function (b) { return new Promise(function (res, rej) { var p = ctx.decodeAudioData(b, res, rej); if (p && p.then) p.then(res, rej); }); })
+      .then(function (buf) { voiceBuf = buf; return buf; })
+      .catch(function () { voiceP = null; return null; });
+    return voiceP;
+  }
+  // One "Pick up your 20FIT order". Returns its length in seconds (0 = nothing played).
+  function voice() {
+    if (muted() || !soundReady()) return 0;
+    if (!voiceBuf) { loadVoice(); return chime() ? 0.8 : 0; }
+    try {
+      var src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = voiceBuf; g.gain.value = 1; src.connect(g); g.connect(ctx.destination); src.start(0);
+      nodes.push(src); src.onended = function () { nodes = nodes.filter(function (x) { return x !== src; }); };
+      return voiceBuf.duration || 1.5;
+    } catch (e) { return chime() ? 0.8 : 0; }
+  }
   // Android Chrome: buzz–buzz–long buzz. iPhone Safari has no navigator.vibrate: nothing happens, no error.
   var PATTERN = [300, 150, 300, 150, 500];
   function canVibrate() { return typeof navigator.vibrate === 'function'; }
@@ -100,6 +123,8 @@
   // a round (ding + vibration) every gap ms after the vibration until stopRing() — the page calls it when the order is no
   // longer READY (picked up = completed, or cancelled). "Got it, I'm on my way" (ack) only pauses it for snoozeMs (1 min):
   // if the order is still not picked up after that, it rings again.
+  var BURST = 3, burstGap = 30000;            // 3 times, then 30 s quiet (setBurstGap: tests / demo)
+  function setBurstGap(ms) { burstGap = Math.max(1000, Number(ms) || 30000); }
   var SNOOZE_KEY = '20fit-order-snooze';      // { code: until (ms) }
   var snoozeMs = 60000;
   function snoozes() { var o; try { o = JSON.parse(lsGet(SNOOZE_KEY) || '{}'); } catch (e) { o = {}; } var n = Date.now(), out = {}; if (o && typeof o === 'object') for (var k in o) if (o[k] > n) out[k] = o[k]; return out; }
@@ -121,7 +146,7 @@
     if (!code || isSnoozed(code)) return Promise.resolve({ sound: 'none', vibrate: false });
     if (ringCode === code) return Promise.resolve(lastRing);   // already ringing for it
     stopRing(); ringCode = code;
-    var max = opts.rounds || 0, gap = opts.gap || 3000;
+    var max = opts.rounds || 0;
     var res = { code: code, sound: muted() ? 'muted' : 'none', vibrate: false, rounds: 0 };
     lastRing = res;
     emit('20fit-order-ring', { ringing: true, code: code });
@@ -134,11 +159,14 @@
         if (ringCode !== code) return;
         if (isSnoozed(code)) { stopRing(); return; }
         // the sound may be allowed later (a tap anywhere): checked every round
-        if (!muted() && (soundReady() || canSound)) { if (chime()) res.sound = 'played'; }
+        var len = 0;
+        if (!muted() && (soundReady() || canSound)) { len = voice(); if (len) res.sound = 'played'; }
         if (vibrate(PATTERN)) res.vibrate = true;
         res.rounds++;
         if (max && res.rounds >= max) { ringT = setTimeout(function () { if (ringCode === code) { ringCode = null; emit('20fit-order-ring', { ringing: false }); } }, 1500); return; }
-        ringT = setTimeout(round, 1400 + gap);   // after the vibration pattern (1.4 s) + the gap
+        // 3 in a row ("Pick up your 20FIT order" ×3 with the vibration), then burstGap of quiet, again until picked up
+        var inBurst = res.rounds % BURST !== 0;
+        ringT = setTimeout(round, inBurst ? Math.max(1400, len * 1000) + 600 : burstGap);
       };
       round();
       return res;
@@ -274,7 +302,7 @@
     isNotified: isNotified, markNotified: markNotified,
     chime: chime, vibrate: vibrate, canVibrate: canVibrate, PATTERN: PATTERN, muted: muted, setMuted: setMuted, soundReady: soundReady, unlock: unlock,
     ring: ring, stopRing: stopRing, ringing: ringing, lastRing: function () { return lastRing; }, tapSound: tapSound, ack: ack,
-    isAcked: isSnoozed, isSnoozed: isSnoozed, snoozedUntil: snoozedUntil, setSnooze: setSnooze,
+    isAcked: isSnoozed, isSnoozed: isSnoozed, snoozedUntil: snoozedUntil, setSnooze: setSnooze, setBurstGap: setBurstGap, voiceReady: function () { return !!voiceBuf; },
     wakeOn: wakeOn, wakeOff: wakeOff, wakeActive: wakeActive,
     blinkStart: blinkStart, blinkStop: blinkStop, blinking: blinking, hidden: hidden,
     supported: supported, permission: permission, canAsk: canAsk, dismissAsk: dismissAsk, ask: ask, showReady: showReady, swReg: swReg, pushSubscribe: pushSubscribe

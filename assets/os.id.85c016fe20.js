@@ -66,6 +66,6 @@ I18N.add('id', {
   os_ready_acked: "Suara dijeda 1 menit · berbunyi lagi sampai pesananmu diambil",
   os_ready_art: "Barista menaruh pesananmu di counter 20FIT dan kamu mengambilnya",
   os_sound_tap: "Ketuk untuk menyalakan suara",
-  os_sound_tap_d: "Supaya kamu dengar bunyi saat pesanan siap.",
-  os_sound_tap_ready: "Browser memblokir suara. Ketuk di sini untuk mendengar bunyinya.",
+  os_sound_tap_d: "Supaya kamu dengar saat pesananmu siap.",
+  os_sound_tap_ready: "Browser memblokir suara. Ketuk di sini untuk menyalakannya.",
 });
