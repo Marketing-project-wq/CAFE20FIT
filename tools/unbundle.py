@@ -97,7 +97,7 @@ HEAD_META=('<meta name="description" content="%s">'
     '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">'
     '<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">'
     # iPhone: "your order is ready" Web Push only reaches a site added to the Home Screen as an app (needs the manifest)
-    '<link rel="manifest" href="/manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
+    '<link rel="manifest" href="/manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">'
     '<meta name="apple-mobile-web-app-title" content="20FIT Cafe"><meta name="apple-mobile-web-app-status-bar-style" content="default">'
     '<meta property="og:type" content="website"><meta property="og:site_name" content="20FIT Cafe">'
     '<meta property="og:title" content="%s"><meta property="og:description" content="%s">'
