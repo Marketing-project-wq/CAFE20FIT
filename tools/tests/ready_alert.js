@@ -9,6 +9,9 @@
  *  - mute: saved in localStorage, no dings (vibration still).
  *  - iPhone-like browser without navigator.vibrate: no error, the ding still plays.
  *  - Indonesian texts; prefers-reduced-motion → the still picture (no animation).
+ *  - a real order (#order/{CODE}, the order calls faked with page.route): the barista's Ready (status → ready on the
+ *    server) reaches the open page by itself (realtime / polling, no reload) and rings + vibrates; the same while the
+ *    tab is in the background (notification at once, dings + vibration again when the customer comes back).
  *
  *   python3 -m http.server 8094 --bind 127.0.0.1      (from the repo root)
  *   node tools/tests/ready_alert.js [http://127.0.0.1:8094/] [screenshot folder]
@@ -47,6 +50,28 @@ const setVis = (p, v) => p.evaluate(v => { window.__vis = v; document.dispatchEv
 const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 10000 }).catch(() => null);
 const ackBtn = p => p.locator('.fx-os button', { hasText: /got it|oke, saya ke counter/i });
 
+// fake order backend for the real-order path: only these order calls are faked, the menu comes from the real backend
+const orders = {};
+async function fakeOrders(p) {
+  await p.route('**/rest/v1/rpc/**', async r => {
+    const name = r.request().url().split('/rpc/')[1].split('?')[0];
+    let b = {}; try { b = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+    const o = orders[String(b.p_code || '').toUpperCase()], mine = o && o.token === b.p_token ? o : null;
+    const json = v => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(v) });
+    if (name === 'cafe_get_order') return mine ? json(Object.assign({}, mine, { token: undefined })) : r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'Order tidak ditemukan' }) });
+    if (name === 'cafe_order_queue_info') return json(mine ? { ok: true, status: mine.status, order_origin: 'grab', queue_code: 'B07', table_label: null, queued_at: mine.created_at, close_time: '21:00' } : { ok: false });
+    if (name === 'cafe_order_queue_position') return json(mine ? { ok: true, status: mine.status, orders_ahead: 0, eta_minutes: null } : { ok: false });
+    if (name === 'cafe_get_my_orders') return json((b.p_refs || []).map(x => orders[x.code] && orders[x.code].token === x.token ? Object.assign({}, orders[x.code], { token: undefined }) : null).filter(Boolean));
+    return r.continue();
+  });
+}
+function makeOrder(code) {
+  const now = new Date().toISOString();
+  return (orders[code] = { kind: 'order', code, token: 'tok-' + code, type: 'pickup', status: 'preparing', payment_status: 'paid', payment_method: 'qris', is_open: true, customer_name: 'Rani',
+    created_at: now, updated_at: now, paid_at: now, total: 38000, items: [{ name: 'Iced Latte', qty: 1, price: 38000, subtotal: 38000, options: null }], timeline: [{ to: 'received', at: now }, { to: 'preparing', at: now }] });
+}
+const setReady = code => { const o = orders[code], now = new Date().toISOString(); o.status = 'ready'; o.updated_at = now; o.timeline.push({ to: 'ready', at: now }); };
+
 async function page(b, o) {
   o = o || {};
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: o.reduce ? 'reduce' : 'no-preference' });
@@ -58,6 +83,13 @@ async function page(b, o) {
   await p.route('https://admin.20fit.id/**', r => r.fulfill({ status: 204, body: '' }));
   if (o.lang) await p.addInitScript(l => { try { localStorage.setItem('20fit-lang', l); } catch (e) {} }, o.lang);
   if (o.mute) await p.addInitScript(() => { try { localStorage.setItem('20fit-order-sound', 'off'); } catch (e) {} });
+  if (o.order) {
+    await fakeOrders(p);
+    await p.addInitScript(r => { try { if (!localStorage.getItem('20fit-order-refs')) localStorage.setItem('20fit-order-refs', JSON.stringify([r])); } catch (e) {} }, { code: o.order, token: 'tok-' + o.order, kind: 'order', lang: 'en', created_at: new Date().toISOString() });
+    await p.goto(BASE + '#order/' + o.order, { waitUntil: 'load' });
+    await p.waitForSelector('.fx-os-stage', { timeout: 15000 }).catch(() => null); await sleep(600);
+    return { c, p, errs };
+  }
   await p.goto(BASE + '#ready-demo/' + (o.sec || 5), { waitUntil: 'load' });
   await p.waitForSelector('.fx-os-stage', { timeout: 15000 }).catch(() => null); await sleep(600);
   return { c, p, errs };
@@ -101,6 +133,46 @@ async function page(b, o) {
   await setVis(p, 'hidden'); await sleep(300); await setVis(p, 'visible'); await sleep(4500);
   s = await st(p);
   ok(s.osc === after.osc && s.vib.length === after.vib.length && s.notif.length === 1, 'after "Got it": no more dings / vibration / notification');
+  ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await c.close();
+
+  console.log('Real order: the barista presses Ready while the status page is open');
+  makeOrder('CAFE-R0001');
+  ({ c, p, errs } = await page(b, { order: 'CAFE-R0001' }));
+  s = await st(p);
+  ok(/your order is being made/i.test(s.text) && /#B07/.test(s.text), 'status page of the real order: being made, queue code #B07');
+  await p.locator('.fx-os-tap').click(); await sleep(500);
+  const r0 = await st(p);
+  setReady('CAFE-R0001');
+  const tReady = Date.now();
+  await until(p, () => window.__vib.filter(v => v !== '0').length >= 1);
+  const lag = Math.round((Date.now() - tReady) / 100) / 10;
+  await until(p, () => window.__vib.filter(v => v !== '0').length >= 3); await sleep(1200);
+  s = await st(p);
+  ok(s.vib.length === 3 && s.osc - r0.osc === 9, 'server status → ready reaches the open page without a reload (' + lag + ' s) → ding 3× + vibration 3×');
+  ok(s.art && /your order is ready!/i.test(s.text) && /show code #b07/i.test(s.text), 'READY animation + "Show code #B07"');
+  ok(s.notif.length === 1 && /your order #b07 is ready!/i.test(s.notif[0].t), 'notification "Your order #B07 is ready!"');
+  await ackBtn(p).click(); await sleep(400);
+  ok(!(await st(p)).ringing, 'Got it → quiet');
+  ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await c.close();
+
+  console.log('Real order: Ready while the tab is in the background');
+  makeOrder('CAFE-R0002');
+  ({ c, p, errs } = await page(b, { order: 'CAFE-R0002' }));
+  await p.locator('.fx-os-tap').click(); await sleep(500);
+  await setVis(p, 'hidden'); await sleep(300);
+  setReady('CAFE-R0002');
+  await until(p, () => window.__notif.length >= 1); await sleep(5000);
+  s = await st(p);
+  ok(s.notif.length === 1 && s.notif[0].req === true, 'in the background: the notification comes (polling every 15 s while hidden), stays until tapped');
+  ok(s.vib.length >= 1, 'in the background: dings + vibration tried (Android shows the notification with its vibration)');
+  const bg = s.vib.length;
+  await setVis(p, 'visible');
+  await until(p, n => window.__vib.filter(v => v !== '0').length >= n + 3, bg); await sleep(1200);
+  s = await st(p);
+  ok(s.vib.length >= bg + 3 && s.art, 'back on the tab → rings + vibrates again, READY animation');
+  ok(s.notif.length === 1, 'notification still only once');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await c.close();
 
