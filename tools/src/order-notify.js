@@ -182,10 +182,11 @@
   function permission() { if (!supported()) return 'unsupported'; try { return Notification.permission || 'default'; } catch (e) { return 'unsupported'; } }
   function canAsk() { return permission() === 'default' && lsGet(ASK_KEY) !== 'no'; }
   function dismissAsk() { lsSet(ASK_KEY, 'no'); }
-  var regP = null;
+  var regP = null, SW_V = '20261202';   // raise when sw.js changes
   function swReg() {
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
-    if (!regP) regP = navigator.serviceWorker.register('/sw.js').catch(function () { regP = null; return null; });
+    // ?v=: the CDN keeps /sw.js for hours; a new version number makes every browser load the new worker at once
+    if (!regP) regP = navigator.serviceWorker.register('/sw.js?v=' + SW_V).catch(function () { regP = null; return null; });
     return regP;
   }
   function swReady() {
