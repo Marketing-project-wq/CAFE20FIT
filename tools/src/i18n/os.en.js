@@ -66,6 +66,6 @@ I18N.add('en', {
   os_ready_acked: "Sound paused for 1 minute · it rings again until your order is picked up",
   os_ready_art: "The barista puts your order on the 20FIT counter and you pick it up",
   os_sound_tap: "Tap to turn on sound",
-  os_sound_tap_d: "So you hear a ding when your order is ready.",
-  os_sound_tap_ready: "Your browser blocked the sound. Tap here to hear the ding.",
+  os_sound_tap_d: "So you hear it when your order is ready.",
+  os_sound_tap_ready: "Your browser blocked the sound. Tap here to turn it on.",
 });
