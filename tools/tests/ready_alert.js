@@ -66,13 +66,14 @@ async function fakeOrders(p) {
     return r.continue();
   });
 }
-function makeOrder(code) {
-  const now = new Date().toISOString();
+function makeOrder(code, hoursAgo) {
+  const now = new Date(Date.now() - (hoursAgo || 0) * 36e5).toISOString();
   return (orders[code] = { kind: 'order', code, token: 'tok-' + code, type: 'pickup', status: 'preparing', payment_status: 'paid', payment_method: 'qris', is_open: true, customer_name: 'Rani',
     created_at: now, updated_at: now, paid_at: now, total: 38000, items: [{ name: 'Iced Latte', qty: 1, price: 38000, subtotal: 38000, options: null }], timeline: [{ to: 'received', at: now }, { to: 'preparing', at: now }] });
 }
 const setDone = code => { const o = orders[code], now = new Date().toISOString(); o.status = 'completed'; o.is_open = false; o.updated_at = now; o.timeline.push({ to: 'completed', at: now }); };
-const setReady = code => { const o = orders[code], now = new Date().toISOString(); o.status = 'ready'; o.updated_at = now; o.timeline.push({ to: 'ready', at: now }); };
+// like production: the barista's READY step does not change updated_at (only the timeline gets the 'ready' entry)
+const setReady = code => { const o = orders[code], now = new Date().toISOString(); o.status = 'ready'; o.timeline.push({ to: 'ready', at: now }); };
 
 async function page(b, o) {
   o = o || {};
@@ -145,8 +146,8 @@ async function page(b, o) {
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await c.close();
 
-  console.log('Real order: the barista presses Ready, later COMPLETE');
-  makeOrder('CAFE-R0001');
+  console.log('Real order placed 5 hours ago: the barista presses Ready, later COMPLETE');
+  makeOrder('CAFE-R0001', 5);
   ({ c, p, errs } = await page(b, { order: 'CAFE-R0001' }));
   s = await st(p);
   ok(/your order is being made/i.test(s.text) && /#B07/.test(s.text), 'status page of the real order: being made, queue code #B07');
