@@ -1,16 +1,17 @@
 /* 20FIT Cafe web: "your order is ready" signals (window.OrderNotify), used by the order status page (root.logic.js).
  *
- * READY alert (brief 2026-12-02 "NOTIFIKASI ORDER READY: BUNYI + GETAR + ANIMASI"), until the customer taps "Got it"
- * (acknowledged codes in localStorage 20fit-order-ack, so it never comes back after that, also not after a reload):
- *  - ring(): a short friendly "ding" (WebAudio, synthesised: no audio file to download) 3× with short gaps, each time
- *    with navigator.vibrate(PATTERN). Browsers only allow sound after the visitor touched the page: the AudioContext is
+ * READY alert (brief 2026-12-02 "NOTIFIKASI ORDER READY: BUNYI + GETAR + ANIMASI"), REPEATING until the order is picked
+ * up (developer 2026-12-02: looping sampai customer benar-benar ambil); "Got it" pauses it for 1 minute:
+ *  - ring(): a short friendly "ding" (WebAudio, synthesised: no audio file to download) + navigator.vibrate(PATTERN),
+ *    again 3 s after each vibration, until stopRing(). Browsers only allow sound after the visitor touched the page: the AudioContext is
  *    created / resumed and a silent buffer played on every tap or key press (any button of the order flow: Continue,
  *    pay, Notify me…), so it is unlocked long before READY. When the browser still refuses (no tap on this page yet,
  *    iPhone suspended the audio while the tab was in the background) ring() reports 'blocked' and the page shows
  *    "Tap to turn on sound": that tap unlocks the audio and rings. Mute toggle: 20fit-order-sound (sound only).
  *    Vibration: Android Chrome only (iPhone Safari has no navigator.vibrate: skipped without error); the phone's
  *    silent / vibrate mode is respected (WebAudio follows the ring/silent switch on iPhone).
- *  - stopRing() / ack(code): stops the dings and the vibration (navigator.vibrate(0)).
+ *  - stopRing(): the order is no longer READY (picked up / cancelled) → quiet (navigator.vibrate(0)).
+ *  - ack(code): "Got it" → quiet for 1 minute (localStorage 20fit-order-snooze), then '20fit-order-snooze-end'.
  *  - wakeOn() / wakeOff(): Screen Wake Lock while the customer waits on the status page (re-taken when the tab returns).
  * Once per order (codes kept in localStorage 20fit-order-notified, so a reload never repeats it):
  *  - the tab title blinks ("✅ Order Ready! — 20FIT Cafe") while the tab is hidden; the normal title (I18N meta_title)
@@ -94,52 +95,74 @@
   function canVibrate() { return typeof navigator.vibrate === 'function'; }
   function vibrate(p) { try { if (canVibrate()) return navigator.vibrate(p || PATTERN); } catch (e) {} return false; }
 
-  // ---------- READY alert: 3 rounds of ding + vibration, until "Got it" ----------
-  var ACK_KEY = '20fit-order-ack';            // [{ code, at }] READY alerts the customer acknowledged ("Got it")
-  function ackList() { var l; try { l = JSON.parse(lsGet(ACK_KEY) || '[]'); } catch (e) { l = []; } var cut = Date.now() - 30 * 864e5; return Array.isArray(l) ? l.filter(function (x) { return x && x.code && (x.at || 0) > cut; }) : []; }
-  function isAcked(code) { return ackList().some(function (x) { return x.code === code; }); }
-  var ringT = [], ringCode = null, lastRing = { code: null, sound: null, vibrate: false, rounds: 0 };
+  // ---------- READY alert: ding + vibration repeating until the order is picked up ----------
+  // Developer 2026-12-02: "bunyi notifnya looping sampai akhirnya customer benar-benar ambil orderan". ring() repeats
+  // a round (ding + vibration) every gap ms after the vibration until stopRing() — the page calls it when the order is no
+  // longer READY (picked up = completed, or cancelled). "Got it, I'm on my way" (ack) only pauses it for snoozeMs (1 min):
+  // if the order is still not picked up after that, it rings again.
+  var SNOOZE_KEY = '20fit-order-snooze';      // { code: until (ms) }
+  var snoozeMs = 60000;
+  function snoozes() { var o; try { o = JSON.parse(lsGet(SNOOZE_KEY) || '{}'); } catch (e) { o = {}; } var n = Date.now(), out = {}; if (o && typeof o === 'object') for (var k in o) if (o[k] > n) out[k] = o[k]; return out; }
+  function snoozedUntil(code) { return snoozes()[code] || 0; }
+  function isSnoozed(code) { return snoozedUntil(code) > Date.now(); }
+  var ringT = null, ringCode = null, snoozeT = null, lastRing = { code: null, sound: null, vibrate: false, rounds: 0 };
   function emit(name, detail) { try { window.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) {} }
   function stopRing() {
-    ringT.forEach(clearTimeout); ringT = []; ringCode = null; stopSound();
+    var was = ringCode;
+    clearTimeout(ringT); ringT = null; ringCode = null; stopSound();
     try { if (canVibrate()) navigator.vibrate(0); } catch (e) {}
-    emit('20fit-order-ring', { ringing: false });
+    if (was) emit('20fit-order-ring', { ringing: false });
   }
-  function ringing() { return !!ringCode; }
-  // rounds × (ding + vibration), gap ms. Resolves { sound: 'played' | 'muted' | 'blocked' | 'none', vibrate }.
+  function ringing() { return ringCode; }   // the code that is ringing, or null
+  // Repeats until stopRing() (opts.rounds = a fixed number, for a short alert). Resolves after the first round with
+  // { sound: 'played' | 'muted' | 'blocked', vibrate, rounds }; lastRing() keeps counting.
   function ring(code, opts) {
     opts = opts || {};
-    if (!code || isAcked(code)) return Promise.resolve({ sound: 'none', vibrate: false });
+    if (!code || isSnoozed(code)) return Promise.resolve({ sound: 'none', vibrate: false });
+    if (ringCode === code) return Promise.resolve(lastRing);   // already ringing for it
     stopRing(); ringCode = code;
-    var rounds = opts.rounds || 3, gap = opts.gap || 2000;
+    var max = opts.rounds || 0, gap = opts.gap || 3000;
     var res = { code: code, sound: muted() ? 'muted' : 'none', vibrate: false, rounds: 0 };
+    lastRing = res;
     emit('20fit-order-ring', { ringing: true, code: code });
     return (muted() ? Promise.resolve(false) : wake()).then(function (canSound) {
       if (ringCode !== code) return res;
       if (!muted()) res.sound = canSound ? 'played' : 'blocked';
       if (res.sound === 'blocked') emit('20fit-order-sound-blocked', { code: code });
-      for (var i = 0; i < rounds; i++) (function (i) {
-        ringT.push(setTimeout(function () {
-          if (ringCode !== code) return;
-          if (canSound) chime();
-          if (vibrate(PATTERN)) res.vibrate = true;
-          res.rounds = i + 1; lastRing = res;
-          if (i === rounds - 1) ringT.push(setTimeout(function () { if (ringCode === code) { ringCode = null; emit('20fit-order-ring', { ringing: false }); } }, 1500));
-        }, i * gap));
-      })(i);
-      lastRing = res; return res;
+      var round = function () {
+        ringT = null;
+        if (ringCode !== code) return;
+        if (isSnoozed(code)) { stopRing(); return; }
+        // the sound may be allowed later (a tap anywhere): checked every round
+        if (!muted() && (soundReady() || canSound)) { if (chime()) res.sound = 'played'; }
+        if (vibrate(PATTERN)) res.vibrate = true;
+        res.rounds++;
+        if (max && res.rounds >= max) { ringT = setTimeout(function () { if (ringCode === code) { ringCode = null; emit('20fit-order-ring', { ringing: false }); } }, 1500); return; }
+        ringT = setTimeout(round, 1400 + gap);   // after the vibration pattern (1.4 s) + the gap
+      };
+      round();
+      return res;
     });
   }
-  // From the "Tap to turn on sound" banner (a tap, so the browser allows it): unlock and ring again.
+  // From the "Tap to turn on sound" banner (a tap, so the browser allows it): unlock, ding now, keep ringing.
   function tapSound(code) {
     if (muted()) setMuted(false);
-    return unlock().then(function (okk) { emit('20fit-order-sound', null); if (!okk) return { sound: 'blocked' }; return ring(code); });
+    return unlock().then(function (okk) {
+      emit('20fit-order-sound', null);
+      if (!okk) return { sound: 'blocked' };
+      if (ringCode === code) { chime(); lastRing.sound = 'played'; return lastRing; }
+      return ring(code);
+    });
   }
+  // "Got it, I'm on my way": quiet for snoozeMs, then the page rings again if the order is still not picked up.
   function ack(code) {
     stopRing();
-    if (code && !isAcked(code)) { var l = ackList(); l.push({ code: code, at: Date.now() }); lsSet(ACK_KEY, JSON.stringify(l.slice(-200))); }
+    if (code) { var o = snoozes(); o[code] = Date.now() + snoozeMs; lsSet(SNOOZE_KEY, JSON.stringify(o)); }
+    clearTimeout(snoozeT);
+    snoozeT = setTimeout(function () { emit('20fit-order-snooze-end', { code: code }); }, snoozeMs + 200);
     emit('20fit-order-ack', { code: code });
   }
+  function setSnooze(ms) { snoozeMs = Math.max(1000, Number(ms) || 60000); }
 
   // ---------- Screen Wake Lock while waiting on the status page ----------
   var wl = null, wlWant = false;
@@ -250,7 +273,8 @@
   window.OrderNotify = {
     isNotified: isNotified, markNotified: markNotified,
     chime: chime, vibrate: vibrate, canVibrate: canVibrate, PATTERN: PATTERN, muted: muted, setMuted: setMuted, soundReady: soundReady, unlock: unlock,
-    ring: ring, stopRing: stopRing, ringing: ringing, lastRing: function () { return lastRing; }, tapSound: tapSound, ack: ack, isAcked: isAcked,
+    ring: ring, stopRing: stopRing, ringing: ringing, lastRing: function () { return lastRing; }, tapSound: tapSound, ack: ack,
+    isAcked: isSnoozed, isSnoozed: isSnoozed, snoozedUntil: snoozedUntil, setSnooze: setSnooze,
     wakeOn: wakeOn, wakeOff: wakeOff, wakeActive: wakeActive,
     blinkStart: blinkStart, blinkStop: blinkStop, blinking: blinking, hidden: hidden,
     supported: supported, permission: permission, canAsk: canAsk, dismissAsk: dismissAsk, ask: ask, showReady: showReady, swReg: swReg, pushSubscribe: pushSubscribe

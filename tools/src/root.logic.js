@@ -829,11 +829,13 @@ class Component extends DCLogic {
     const prev = h[i]; if (prev.status === o.status && prev.queue_code === o.queue_code && prev.updated_at === o.updated_at) return;
     const next = h.slice(); next[i] = { ...prev, ...o }; this.setState({ hList: next });
   }
-  // READY (brief 2026-12-02): until the customer taps "Got it" (OrderNotify.ack) the phone rings — a ding 3× with a
-  // vibration each time (Android) — every time the tab is visible again; the browser notification and the blinking tab
-  // title only once per order (OrderNotify.markNotified). Orders that were ready hours ago are only marked.
+  // READY (brief 2026-12-02 + developer "looping sampai customer benar-benar ambil"): the phone rings — a ding with a
+  // vibration (Android), again every few seconds — as long as the order is READY; it stops when the order is picked up
+  // (completed) or cancelled. "Got it" pauses it for a minute. The browser notification and the blinking tab title only
+  // once per order (OrderNotify.markNotified). Orders that were ready hours ago are only marked.
   seeOrder(o) {
-    const N = window.OrderNotify; if (!N || !o || o.kind === 'venue' || o.status !== 'ready') return;
+    const N = window.OrderNotify; if (!N || !o || o.kind === 'venue') return;
+    if (o.status !== 'ready') { if (N.ringing() === o.code) N.stopRing(); return; }  // picked up / cancelled → quiet
     const at = Date.parse(o.updated_at || o.created_at || '') || Date.now(), fresh = Date.now() - at <= 3 * 36e5;
     const L = API().orderLang(o), code = o.queue_code ? '#' + o.queue_code : o.code;
     if (!N.isNotified(o.code)) {
@@ -841,10 +843,10 @@ class Component extends DCLogic {
       if (fresh) { if (N.hidden()) N.blinkStart(T('os_title_ready', null, L)); N.showReady(o.code, T('os_notif_title', { code }, L), T('os_notif_body', null, L)); }
     }
     this._rang = this._rang || {};
-    if (!fresh || N.isAcked(o.code) || this._rang[o.code]) return;
+    if (!fresh || N.isAcked(o.code) || N.ringing() === o.code) return;
+    // the READY block (animation, text, Got it) into view on the status page of this order (once per visit of the tab)
+    if (!this._rang[o.code] && this.state.os && this.state.os.code === o.code) setTimeout(() => { const el = document.querySelector('.fx-os-stage'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: reduceMotionNow() ? 'auto' : 'smooth' }); }, 120);
     this._rang[o.code] = true;
-    // the READY block (animation, text, Got it) into view on the status page of this order
-    if (this.state.os && this.state.os.code === o.code) setTimeout(() => { const el = document.querySelector('.fx-os-stage'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: reduceMotionNow() ? 'auto' : 'smooth' }); }, 120);
     N.ring(o.code).then(r => { if (r && r.sound === 'blocked') this.setState({ osBlocked: o.code }); });
   }
   // Got it / I'm on my way: dings + vibration stop and never come back for this order.
@@ -860,12 +862,13 @@ class Component extends DCLogic {
   osWake() {
     const N = window.OrderNotify; if (!N) return;
     const os = this.state.os, o = os && os.o, g = o ? osStage(o) : '';
-    const want = !!(o && document.visibilityState === 'visible' && (['paid', 'claim', 'queue', 'making'].includes(g) || (g === 'ready' && !N.isAcked(o.code))));
+    const want = !!(o && document.visibilityState === 'visible' && ['paid', 'claim', 'queue', 'making', 'ready'].includes(g));
     if (want !== !!this._wl) { this._wl = want; if (want) N.wakeOn(); else N.wakeOff(); }
   }
-  // cafe.20fit.id/#ready-demo (or #ready-demo/{seconds}): the status page with a pretend order (nothing is ordered, no
-  // server call) that turns READY after 12 s, to check the sound, vibration, notification and animation on a real phone.
-  openReadyDemo(sec) {
+  // cafe.20fit.id/#ready-demo (or #ready-demo/{seconds}/{pickup seconds}): the status page with a pretend order (nothing
+  // is ordered, no server call) that turns READY after 12 s and is picked up 60 s later, to check the sound, vibration,
+  // notification and animation on a real phone.
+  openReadyDemo(sec, pickupSec) {
     const now = new Date().toISOString(), code = 'DEMO-' + Math.random().toString(36).slice(2, 7).toUpperCase();
     const o = { kind: 'order', code, demo: true, type: 'pickup', order_origin: 'grab', status: 'preparing', payment_status: 'paid', payment_method: 'qris', is_open: true, queue_code: 'A23',
       customer_name: 'Demo', created_at: now, updated_at: now, paid_at: now, queued_at: now, total: 38000, items: [{ name: 'Iced Latte', qty: 1, price: 38000, subtotal: 38000, options: null }], timeline: [{ to: 'received', at: now }, { to: 'preparing', at: now }] };
@@ -875,6 +878,12 @@ class Component extends DCLogic {
       const os = this.state.os; if (!os || os.code !== code) return;
       const r = { ...os.o, status: 'ready', updated_at: new Date().toISOString(), timeline: os.o.timeline.concat([{ to: 'ready', at: new Date().toISOString() }]) };
       this.setState({ os: { ...os, o: r, at: Date.now() } }); this.seeOrder(r);
+      // the pretend barista hands it over (COMPLETE) after pickupSec: the ringing stops
+      this._demoT = setTimeout(() => {
+        const cur = this.state.os; if (!cur || cur.code !== code) return;
+        const d = { ...cur.o, status: 'completed', updated_at: new Date().toISOString(), timeline: cur.o.timeline.concat([{ to: 'completed', at: new Date().toISOString() }]) };
+        this.setState({ os: { ...cur, o: d, at: Date.now() } }); this.seeOrder(d);
+      }, (pickupSec || 60) * 1000);
     }, (sec || 12) * 1000);
   }
   // "Order again": the same items (and add-ons when they still exist) at the CURRENT web menu prices; items no longer
@@ -1216,6 +1225,9 @@ class Component extends DCLogic {
       this.setState({ osSnd: Date.now() });
     };
     ['20fit-order-sound', '20fit-order-ring', '20fit-order-ack'].forEach(ev => window.addEventListener(ev, this._osSnd));
+    // "Got it" pause over: still READY (not picked up) → rings again
+    this._osSnooze = () => { if (this.state.os) this.osFetch(); else this.refreshHist(false); };
+    window.addEventListener('20fit-order-snooze-end', this._osSnooze);
     this._tabsHintT = setInterval(() => this.hintTabs(false), 1500);
     // A product photo that fails to load (e.g. a POS upload that no longer exists) shows the neutral
     // 20FIT CAFE placeholder instead of a broken-image icon. Capture phase: image errors do not bubble.
@@ -1281,8 +1293,8 @@ class Component extends DCLogic {
       // Counter Claim QR: #claim/{token} (or /claim/{token}) → Claim Order screen (Fase 3).
       const cq = h.match(/^#claim\/([A-Za-z0-9_-]{8,64})$/) || (location.pathname || '').match(/^\/claim\/([A-Za-z0-9_-]{8,64})\/?$/);
       if (cq) { this.openClaim(cq[1]); return; }
-      const dq = h.match(/^#ready-demo(?:\/(\d{1,2}))?$/);
-      if (dq) { this.openReadyDemo(dq[1] ? Number(dq[1]) : 12); return; }
+      const dq = h.match(/^#ready-demo(?:\/(\d{1,2}))?(?:\/(\d{1,3}))?$/);
+      if (dq) { this.openReadyDemo(dq[1] ? Number(dq[1]) : 12, dq[2] ? Number(dq[2]) : 60); return; }
       const open = API().payOpenGet();
       if (mm) {
         const code = mm[1].toUpperCase();
