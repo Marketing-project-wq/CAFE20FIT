@@ -76,7 +76,7 @@ const TZ = 'Asia/Jakarta';
 const pill = (bg, fg) => ({ padding: '6px 12px', borderRadius: 999, background: bg, color: fg, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0 });
 
 class Component extends DCLogic {
-  state = { lang: I18N.lang(), step: 'mode', mode: null, cart: {}, cat: 'All', fulfil: 'pickup', name: '', address: '', note: '', deals: {}, pax: 2, dayI: 0, slot: '', date: '', session: SESSIONS[1], event: 'Birthday', guests: 20, refresh: true, vStart: '', vEnd: '', vServe: '', pay: '', checking: false, lastCheck: 0, email: '', phone: '', qrEnd: 0, qrStart: 0, qrStr: '', payBusy: false, vaBank: 'BCA', ewChoice: 'qris', vaInfo: null, ovoSent: null, ovoPhone: null, cardKey: '', xReady: false, cardBusy: false, threeDs: '', cNum: '', cExp: '', cCvv: '', copied: false, now: 0, qrSeed: 1, code: '', token: '', cfg: null, avail: {}, created: null, live: null, partySize: '', grabPay: '', promo: '', promoInfo: null, promoBusy: false, busy: false, err: '', confirmUntil: 0, rateMsg: { k: 'co_rate_later' } };
+  state = { lang: I18N.lang(), step: 'mode', mode: null, cart: {}, cat: 'All', fulfil: 'pickup', name: '', address: '', note: '', deals: {}, pax: 2, dayI: 0, slot: '', date: '', session: SESSIONS[1], event: 'Birthday', guests: 20, refresh: true, vStart: '', vEnd: '', vServe: '', pay: '', checking: false, lastCheck: 0, email: '', optIn: false, phone: '', qrEnd: 0, qrStart: 0, qrStr: '', payBusy: false, vaBank: 'BCA', ewChoice: 'qris', vaInfo: null, ovoSent: null, ovoPhone: null, cardKey: '', xReady: false, cardBusy: false, threeDs: '', cNum: '', cExp: '', cCvv: '', copied: false, now: 0, qrSeed: 1, code: '', token: '', cfg: null, avail: {}, created: null, live: null, partySize: '', grabPay: '', promo: '', promoInfo: null, promoBusy: false, busy: false, err: '', confirmUntil: 0, rateMsg: { k: 'co_rate_later' } };
   componentDidMount() {
     // EN | ID switch (tools/src/i18n.js): re-render every text on change
     this._onLang = () => this.setState({ lang: I18N.lang() }); window.addEventListener('20fit-lang', this._onLang);
@@ -512,13 +512,15 @@ class Component extends DCLogic {
   }
   payload() {
     const s = this.state, type = s.mode === 'grab' ? (GRAB_ONLINE ? 'pickup' : 'grab') : s.fulfil === 'delivery' ? 'delivery' : 'pickup';
-    const p = { order_type: type, customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, ''), customer_email: s.email.trim(), notes: '',
+    const p = { order_type: type, customer_name: s.name.trim(), customer_phone: s.phone.replace(/[\s-]/g, ''), customer_email: okEmail(s.email) ? s.email.trim() : '', notes: '',
       items: this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send, note: l.note || '' })) };
     if (type !== 'grab') p.payment_method = s.pay;             // online methods (pickup/delivery, Grab & Go online)
     else if (s.grabPay) p.payment_method = s.grabPay;          // Grab & Go: planned OFFLINE method (code from master data)
     if (type === 'delivery') { p.delivery_address = s.address.trim(); p.driver_note = s.note.trim(); }
     if ((s.promo || '').trim()) p.voucher = s.promo.trim();
     p.language = I18N.lang();  // 'en' | 'id': the admin API stores it; the order's screens and messages use it
+    // "Send me promos from 20FIT": separate, unticked by default, never remembered; only with an email.
+    p.marketing_opt_in = !!(s.optIn && okEmail(s.email));
     return p;
   }
   createOrder() {
@@ -658,7 +660,8 @@ class Component extends DCLogic {
     const grabLeftSec = grabPending ? Math.max(0, Math.floor((Date.parse(live.created_at) + (Number(cfg.grab_confirm_timeout_min) || 15) * 60000 - (s.now || Date.now())) / 1000)) : 0;
     const grabLeft = grabPending ? Math.floor(grabLeftSec / 60) + ':' + String(grabLeftSec % 60).padStart(2, '0') : '';
     const titles = { mode: [x('co_k_order'), x('co_h_mode')], visit: [x('co_k_dine'), x('co_h_visit')], menu: [g ? 'Grab & Go' : (s.mode === 'dine' ? x('co_k_dine') : x('co_k_take')), g ? x('co_h_menu_grab') : (s.mode === 'dine' ? x('co_h_menu_dine') : x('co_h_menu_take'))], confirm: [x('co_k_take'), x('co_h_confirm')], venue: [x('co_k_venue'), x('co_h_venue')], pay: [g ? 'Grab & Go' : x('co_payment'), gOff ? x('co_h_pay_off') : g ? x('co_h_pay_grab') : x('co_h_pay')], qr: [mLabel(method), x('co_h_qr')], wait: [x('co_payment'), x('co_h_wait')], va: [x('co_m_va'), x('co_h_va')], ewallet: [x('co_m_ewallet'), x('co_h_ewallet')], card: [s.pay === 'debit' ? x('co_m_debit') : x('co_m_credit'), x('co_h_card')], done: [g ? 'Grab & Go' : x('co_k_order'), g ? x('co_h_done_grab') : (s.mode === 'venue' ? x('co_h_done_venue') : x('co_h_done'))] };
-    const nameOk = okName(s.name), emailOk = okEmail(s.email), phoneOk = okPhone(s.phone), detailsOk = nameOk && emailOk && phoneOk;
+    // Email is optional (only for the e-receipt): empty is fine, a typed one must be valid.
+    const nameOk = okName(s.name), emailOk = !s.email.trim() || okEmail(s.email), phoneOk = okPhone(s.phone), detailsOk = nameOk && emailOk && phoneOk;
     const qrLeft = s.step === 'qr' ? Math.max(0, Math.ceil((s.qrEnd - (s.now || Date.now())) / 1000)) : QR_SECONDS;
     const qrSpan = Math.max(60, Math.round((s.qrEnd - s.qrStart) / 1000) || QR_SECONDS);
     const payFailed = !!live && (live.payment_status === 'expired' || live.payment_status === 'failed');
@@ -828,7 +831,10 @@ class Component extends DCLogic {
       hasErr: !!errMsg && !s.confirmOpen, errMsg, vNameErr: s.name && !vNameOk ? x('co_err_name') : '', vPhoneErr: s.phone && !vPhoneOk ? x('co_err_wa') : '',
       waitTitle: payFailed ? st.pill : x('co_wait_title'), waitSub: payFailed ? x('co_wait_failed') : x('co_wait_sub', { code: s.code }),
       email: s.email, phone: s.phone,
-      setEmail: e => this.setState({ email: e.target.value }), setPhone: e => this.setState({ phone: e.target.value }),
+      setEmail: e => this.setState({ email: e.target.value }),
+      optInShow: okEmail(s.email), optInAria: s.optIn ? 'true' : 'false', optInMark: s.optIn ? '✓' : '',
+      optInBox: { flex: 'none', width: 22, height: 22, borderRadius: 6, display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 800, color: '#fff', background: s.optIn ? '#e30a2e' : '#fff', border: '2px solid ' + (s.optIn ? '#e30a2e' : 'rgba(13,13,13,.3)') },
+      toggleOptIn: () => this.setState(st => ({ optIn: !st.optIn })), setPhone: e => this.setState({ phone: e.target.value }),
       nameErr: s.name && !nameOk ? x('co_err_name') : '', emailErr: s.email && !emailOk ? x('co_err_email') : '', phoneErr: s.phone && !phoneOk ? x('co_err_phone') : '',
       payLocked: !detailsOk, methodsWrap: { display: 'flex', flexDirection: 'column', gap: 10, opacity: detailsOk ? 1 : .45, pointerEvents: detailsOk ? 'auto' : 'none', transition: 'opacity .25s' },
       qrTimer: String(Math.floor(qrLeft / 60)).padStart(2, '0') + ':' + String(qrLeft % 60).padStart(2, '0'), qrExpired, qrActive: !qrExpired,
