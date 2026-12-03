@@ -18,13 +18,20 @@ const back = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c *
 const rnd = s => { const x = Math.sin(s * 127.1) * 43758.5453; return x - Math.floor(x); };
 const R = y => 0.6 + 0.22 * (y / 2.3);
 // Drinks you can spin through on the last step. syrup = bottom layer (dark→light), milk = body (top→bottom), streak = rgb of the marbling.
-const DRINKS = [
-  { name: 'Signature Aren Latte', syrup: ['#2a1206', '#5c2c0f'], milk: ['#ecd9bd', '#cfa476'], streak: [104, 50, 16], cap: 0xdcbb92, accent: '#c47a35', blurb: 'st_d_aren' },
-  { name: 'Matcha Latte', syrup: ['#2c4510', '#61852c'], milk: ['#f0f3e2', '#c3d29a'], streak: [80, 116, 36], cap: 0xe4ead0, accent: '#6f9d2f', blurb: 'st_d_matcha' },
-  { name: 'Strawberry Latte', syrup: ['#6a0a1e', '#c4264b'], milk: ['#f8e9eb', '#efc0c9'], streak: [186, 36, 66], cap: 0xf4dade, accent: '#e0405e', blurb: 'st_d_straw' },
-  { name: 'Choco Overload', syrup: ['#1d0c05', '#40200f'], milk: ['#b48460', '#83533a'], streak: [48, 22, 10], cap: 0x9a6b48, accent: '#6b3a1c', blurb: 'st_d_choco' },
-  { name: 'Tropical Recovery', syrup: ['#e9e6df', '#f6f4ef'], milk: ['#fdfcf9', '#efebe3'], streak: [222, 216, 204], cap: 0xffffff, accent: '#2fb5a3', blurb: 'st_d_tropical' }
+// Every drink is a product of the web menu (`menu` = cafe_get_web_menu id, `match` = its POS name as a fallback): once the
+// menu has loaded only the ones that are on the menu AND not sold out are shown (developer 2026-12-03: "jangan sampai
+// minuman yang ditampilkan aslinya enggak ada di menu"), with the menu's own name, and ORDER NOW opens that product.
+const ALL_DRINKS = [
+  { name: 'Signature Aren Latte', menu: '4752c687-fd57-4cc4-948b-4a381c75cef3', match: /signature aren/i, syrup: ['#2a1206', '#5c2c0f'], milk: ['#ecd9bd', '#cfa476'], streak: [104, 50, 16], cap: 0xdcbb92, accent: '#c47a35', blurb: 'st_d_aren' },
+  { name: 'Strawberry Latte', match: /^strawberry latte$/i, syrup: ['#6a0a1e', '#c4264b'], milk: ['#f8e9eb', '#efc0c9'], streak: [186, 36, 66], cap: 0xf4dade, accent: '#e0405e', blurb: 'st_d_straw' },
+  { name: 'Vital Green', match: /^vital green$/i, syrup: ['#2c5216', '#4c8526'], milk: ['#b7d98a', '#86b856'], streak: [62, 112, 34], cap: 0xcde4a8, accent: '#6fae3a', blurb: 'st_d_green' },
+  { name: 'Choco Overload', match: /^choco overload$/i, syrup: ['#1d0c05', '#40200f'], milk: ['#b48460', '#83533a'], streak: [48, 22, 10], cap: 0x9a6b48, accent: '#6b3a1c', blurb: 'st_d_choco' },
+  { name: 'Mango Revival', match: /^mango revival$/i, syrup: ['#b4560a', '#e3851a'], milk: ['#ffd77f', '#f6b443'], streak: [226, 132, 28], cap: 0xffe2a6, accent: '#f39a1e', blurb: 'st_d_mango' },
+  { name: 'Tropical Recovery', menu: '789370b8-fb4b-4fc8-8b51-2a20b36f7f78', match: /^tropical recovery$/i, syrup: ['#e9e6df', '#f6f4ef'], milk: ['#fdfcf9', '#efebe3'], streak: [222, 216, 204], cap: 0xffffff, accent: '#2fb5a3', blurb: 'st_d_tropical' }
 ];
+let DRINKS = ALL_DRINKS.slice();   // what the switcher shows: narrowed to the web menu once it has loaded
+const menuOf = (d, items) => items.find(m => m && m.id === d.menu) || items.find(m => m && d.match.test(String(m.name || '').trim()));
+const drinkLabel = m => String(m.name || '').replace(/\*+$/, '').trim();
 const hexRgb = h => h[0] === '#' ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : h.match(/\d+/g).slice(0, 3).map(Number); // '#rrggbb' or 'rgb(r,g,b)'
 const mixHex = (a, b, k) => { const A = hexRgb(a), B = hexRgb(b); return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',') + ')'; };
 
@@ -50,6 +57,7 @@ class Component extends DCLogic {
     this.spin = 0; this.spinV = 0; this.drag = null; this.hoverCup = false;
     this.canHover = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
     this._scroll();
+    this.loadMenu();
     this.init().catch(e => console.error(e));
   }
   componentWillUnmount() {
@@ -138,8 +146,8 @@ class Component extends DCLogic {
     // mount node (like the canvas) so the design framework's re-renders don't remove them.
     const dots = document.createElement('div');
     Object.assign(dots.style, { position: 'absolute', left: '50%', bottom: '58px', transform: 'translateX(-50%)', display: 'flex', gap: '7px', zIndex: 4, pointerEvents: 'none', opacity: '0', transition: 'opacity .4s ease' });
-    for (let i = 0; i < DRINKS.length; i++) { const dd = document.createElement('span'); dd.setAttribute('aria-hidden', 'true'); Object.assign(dd.style, { width: '7px', height: '7px', borderRadius: '50%', background: 'rgba(255,255,255,.32)', transition: 'background .3s, transform .3s' }); dots.appendChild(dd); }
-    el.appendChild(dots); this._dots = dots; this._dotsShown = false; this._dotsActive = -1;
+    this._dots = dots; this.buildDots();
+    el.appendChild(dots); this._dotsShown = false;
     this._key = e => {
       if (!this.full || !this.onScreen) return;            // only while the drink step is on screen
       if (e.key === 'ArrowRight') { e.preventDefault(); this.swapDrink(1); }
@@ -384,7 +392,7 @@ class Component extends DCLogic {
     liquid.geometry.dispose(); liquid.geometry = new THREE.CylinderGeometry(R(0.05 + LMAX) - 0.03, R(0.05) - 0.03, LMAX, 72, 1, true); liquid.position.y = 0.05 + LMAX / 2;
     liquid.material = liquid.material[0]; Object.assign(liquid.material, { clippingPlanes: [clip], side: THREE.DoubleSide, transparent: true, opacity: 0.97, depthWrite: true, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.15 }); liquid.renderOrder = 1;
     const cap = new THREE.Mesh(new THREE.CircleGeometry(1, 72), new THREE.MeshPhysicalMaterial({ color: 0x3a1c0c, roughness: 0.22, clearcoat: 0.8, transparent: true, opacity: 0.95, depthWrite: false })); cap.rotation.x = -Math.PI / 2; cap.renderOrder = 2; cup.add(cap);
-    const setLiquid = (a, m, e, di) => { const h = a + m + e, d = DRINKS[di]; liquid.visible = cap.visible = h > 0.004; if (!liquid.visible) return; const top = 0.05 + h;
+    const setLiquid = (a, m, e, di) => { const h = a + m + e, d = DRINKS[di] || DRINKS[0]; liquid.visible = cap.visible = h > 0.004; if (!liquid.visible) return; const top = 0.05 + h;
       clip.constant = top * cup.scale.y + cup.position.y; cap.position.y = top; cap.scale.setScalar(R(top) - 0.03); cap.material.color.set(m > 0.02 ? d.cap : e > 0.02 ? 0x3a1c0c : 0x8a4a18);
       const k = [a, m, e].map(v => (Math.round(v * 40) / 40).toFixed(3)).join() + '|' + di; if (k !== liqKey) { liqKey = k; drawLiquid(a, m, e, d); } };
     const liq = (opts) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.01, 64), new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 0.4, ...opts })); m.visible = false; cup.add(m); return m; };
@@ -629,6 +637,28 @@ class Component extends DCLogic {
     frame();
   }
 
+  // Narrow the drinks to the web menu (on the menu and available; nothing available → the ones on the menu).
+  loadMenu() {
+    const api = window.CafeApi; if (!api || !api.getMenu) return;
+    api.getMenu().then(res => {
+      if (this.dead) return;
+      const items = (res && res.items) || [];
+      const on = ALL_DRINKS.map(d => ({ d, m: menuOf(d, items) })).filter(x => x.m);
+      const ok = on.filter(x => x.m.available !== false), use = ok.length ? ok : on;
+      if (!use.length) return;   // menu empty / unreachable: keep the list (every drink in it is a menu product)
+      const cur = DRINKS[this.state.drink || 0];
+      DRINKS = use.map(x => ({ ...x.d, name: drinkLabel(x.m) || x.d.name, menuId: x.m.id }));
+      const i = DRINKS.findIndex(d => d.blurb === (cur && cur.blurb));
+      this.setState({ drink: i >= 0 ? i : 0, menuReady: Date.now() });
+      this.buildDots();
+    }).catch(() => {});
+  }
+  buildDots() {
+    const dots = this._dots; if (!dots) return;
+    while (dots.firstChild) dots.removeChild(dots.firstChild);
+    for (let i = 0; i < DRINKS.length; i++) { const dd = document.createElement('span'); dd.setAttribute('aria-hidden', 'true'); Object.assign(dd.style, { width: '7px', height: '7px', borderRadius: '50%', background: 'rgba(255,255,255,.32)', transition: 'background .3s, transform .3s' }); dots.appendChild(dd); }
+    this._dotsActive = -1;
+  }
   swapDrink(dir, to) { if (this.full && !this.swap && !(to != null && to === (this.state.drink || 0))) this.wantSwap = { dir: dir || 1, to }; }
 
   renderVals() {
@@ -639,10 +669,11 @@ class Component extends DCLogic {
       steps: STEPS.map((s, i) => ({ short: T(s.k + '_short'), go: () => this.goTo(i),
         fill: { position: 'absolute', left: 0, top: 0, bottom: 0, background: '#e30a2e', width: (i < step ? 100 : i === step ? Math.round(this.state.pp * 100) : 0) + '%', transition: 'width .15s linear' },
         label: { fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '.14em', textTransform: 'uppercase', color: i === step ? '#fff' : '#8a8a8a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', transition: 'color .3s' } })),
-      onOrder: () => this.props.onOrder && this.props.onOrder(), onMenu: () => this.props.onMenu && this.props.onMenu(),
+      // ORDER NOW on the drink step opens the drink on show (its product in FULL MENU); elsewhere / unknown → the order flow
+      onOrder: () => { const d = this.state.done && DRINKS[this.state.drink || 0]; if (d && d.menuId) window.dispatchEvent(new CustomEvent('20fit-open-product', { detail: d.menuId })); else if (this.props.onOrder) this.props.onOrder(); }, onMenu: () => this.props.onMenu && this.props.onMenu(),
       onVenue: () => this.props.onVenue && this.props.onVenue(), onDine: () => this.props.onDine && this.props.onDine(),
       showSpin: !!this.state.done && !this.state.loading, showOrder: !!this.state.done,
-      drinkName: DRINKS[this.state.drink || 0].name, drinkBlurb: T(DRINKS[this.state.drink || 0].blurb),
+      drinkName: (DRINKS[this.state.drink || 0] || DRINKS[0]).name, drinkBlurb: T((DRINKS[this.state.drink || 0] || DRINKS[0]).blurb),
       noGL: !!this.state.noGL,
       fbStyle: (() => { const BD = window.StoryBackdrops; if (!BD) return {}; const key = BD.steps[Math.min(4, step)], P = (BD.locations[key] || {}).paint || { sky: ['#333', '#111'] }, mob = window.innerWidth < 768 ? '-mobile' : '';
         return { position: 'absolute', inset: 0, backgroundImage: 'url("' + BD.dir + key + '-far' + mob + '.webp"), linear-gradient(180deg,' + P.sky.join(',') + ')', backgroundSize: 'cover', backgroundPosition: 'center', transition: 'background-image .3s' }; })(),
