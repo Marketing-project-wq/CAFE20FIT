@@ -19,7 +19,9 @@ var P = {
   signatureAren: { id: '4752c687-fd57-4cc4-948b-4a381c75cef3', name: '20Fit Signature Aren*' },
   honeyOatMacchiato: { id: 'e767e409-5cc5-45a4-bc5a-9e2786e52dd4', name: 'Honey Oat Macchiato' },
   shakerato: { id: '91814796-f6a5-4890-921e-59fa6e28a9ea', name: 'Shakerato' },
-  tropicalRecovery: { id: '789370b8-fb4b-4fc8-8b51-2a20b36f7f78', name: 'Tropical Recovery' }
+  tropicalRecovery: { id: '789370b8-fb4b-4fc8-8b51-2a20b36f7f78', name: 'Tropical Recovery' },
+  vitalGreen: { id: '4cba4cd2-632d-49ab-9e8b-40f6840203dd', name: 'Vital Green' },
+  mangoRevival: { id: '5d63e7cb-a314-41dc-b8c2-bff2f7c295b7', name: 'Mango Revival' }
 };
 window.StoryConfig = {
   // Texts are { en, id } (English default, Indonesian when the visitor picks ID — tools/src/i18n.js); a plain string is
@@ -33,6 +35,9 @@ window.StoryConfig = {
     { id: '06_turn', el: 'order', label: { en: 'Your turn', id: 'Giliranmu' } },
     { id: '07_see', el: 'finale', label: { en: 'See you', id: 'Sampai jumpa' } }
   ],
+  // CH 01 — the menu recommendation next to the hero campaign card, one list per chip (same order as `needs`):
+  // the first product that is on the menu and not sold out shows; none left → no card.
+  heroPicks: [[P.coconutHydrate, P.tropicalRecovery], [P.vitalGreen, P.mangoRevival, P.proteinBrew], [P.signatureAren, P.honeyOatMacchiato]],
   needs: ['Fresh', 'Fueling', 'Light energy'],   // same order as the hero chips
 
   // Menu (filter chips, FULL MENU and the home menu rail). Categories come from the POS; `merge` shows a POS category
