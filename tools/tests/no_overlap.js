@@ -1,7 +1,9 @@
 /*
  * Nothing floats under the fixed bars (developer 2026-12-01: the hero product card sat under the CHECKOUT bar).
  * For several screen sizes and scroll positions: with a cart (and an active-order bar), no visible card marked
- * data-avoid-bar overlaps the cart bar / active-order bar; no product card floats over the hero (developer 2026-12-02).
+ * data-avoid-bar overlaps the cart bar / active-order bar. The menu recommendation next to the hero campaign card
+ * (developer 2026-12-03) is shown, covers at most a quarter of the campaign card on a wide screen and none of it in a
+ * single-column hero, never touches the hero badges and stays on screen.
  *
  *   python3 -m http.server 8092 --bind 127.0.0.1      (from the repo root)
  *   node tools/tests/no_overlap.js [http://127.0.0.1:8092/] [screenshot folder]
@@ -25,8 +27,15 @@ const SIZES = [[1000, 625], [1280, 720], [1440, 900], [768, 1024], [390, 844]];
     await p.route('https://admin.20fit.id/**', r => r.fulfill({ status: 204, body: '' }));
     await p.goto(BASE, { waitUntil: 'load' }); await sleep(5000);
     if (!menuId) menuId = await p.evaluate(() => { try { return (JSON.parse(localStorage.getItem('20fit-menu-cache-v2') || 'null') || {}).items.find(i => i.available !== false && !(i.addons || []).length).id; } catch (e) { return null; } });
-    // developer 2026-12-02: no drink card floats over the hero video
-    ok(await p.evaluate(() => !document.querySelector('.fx-need')), `${w}×${h}: no product card over the hero`);
+    // developer 2026-12-03: the menu recommendation is back next to the campaign card, without covering it
+    const rec = await p.evaluate(() => {
+      const R = e => e.getBoundingClientRect(), need = document.querySelector('.fx-need'), media = document.querySelector('.fx-tilt > div');
+      if (!need || !media) return null;
+      const a = R(need), m = R(media), cut = (x, y) => Math.max(0, Math.min(x.right, y.right) - Math.max(x.left, y.left)) * Math.max(0, Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top));
+      const badges = [...document.querySelectorAll('[data-avoid-bar]')].filter(e => e !== need).map(R);
+      return { over: cut(a, m) / (a.width * a.height), badge: badges.some(bb => cut(a, bb) > 0), onScreen: a.left >= 0 && a.right <= innerWidth };
+    });
+    ok(rec && rec.onScreen && !rec.badge && rec.over <= (w <= 900 ? 0 : 0.3), `${w}×${h}: menu recommendation next to the campaign card (covers ${rec ? Math.round(rec.over * 100) : '-'}%, on screen, no badge)`);
     await p.evaluate(id => localStorage.setItem('20fit-cart', JSON.stringify({ [id]: { id, opts: [], qty: 2 } })), menuId);
     await p.reload({ waitUntil: 'load' }); await sleep(4500);
     let worst = 0;

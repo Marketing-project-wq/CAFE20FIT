@@ -277,7 +277,9 @@ const optsLabel = (m, opts) => (m.addons || []).map(g => { const o = (g.options 
 // What goes to the server: every choice the till would store (POS products: all but Regular milk), so a web sale reads
 // exactly like a till sale in the POS, on the kitchen ticket and the receipts.
 const sendOpts = (m, opts) => (m.addons || []).map(g => { const o = (g.options || []).find(x => (opts || []).includes(x.id)); return o && !(m.pos_options && isPlainMilk(g, o)) ? o.id : null; }).filter(Boolean);
-// Hero chips (StoryConfig.needs): switch the hero video. No product card floats over the hero (developer 2026-12-02).
+// Hero chips (StoryConfig.needs): switch the hero video and the menu recommendation next to the campaign card
+// (StoryConfig.heroPicks, by web menu id). The card hangs off the card's left edge on a wide screen and sits under the
+// card on a phone, so it never covers the campaign or the FOR EVERY SET badge (developer 2026-12-03).
 const NEEDS = () => (window.StoryConfig || {}).needs || ['Fresh', 'Fueling', 'Light energy'];
 // v2 (2026-12-01): copies saved before the POS sent its options (old add-on groups) are not used any more
 const MENU_CACHE = '20fit-menu-cache-v2';
@@ -1633,6 +1635,12 @@ class Component extends DCLogic {
       badgeA: { position: 'absolute', left: 0, top: '18%', zIndex: 2, transform: 'translate(' + (this.state.hx * -36) + 'px,' + (this.state.hyM * -28) + 'px)', transition: 'transform .3s ease-out' },
       badgeB: { position: 'absolute', right: 0, bottom: '16%', zIndex: 2, transform: 'translate(' + (this.state.hx * 30) + 'px,' + (this.state.hyM * 24) + 'px)', transition: 'transform .3s ease-out' },
       needs: NEEDS().map((n, i) => { const on = this.state.need === i, label = needText(n); return { label, pick: () => this.state.need !== i && this.setState({ need: i }), style: { all: 'unset', cursor: 'pointer', padding: '9px 16px', borderRadius: 999, whiteSpace: 'nowrap', fontFamily: "'Barlow Condensed',sans-serif", fontWeight: 700, fontSize: 17, letterSpacing: '.04em', textTransform: 'uppercase', border: '1px solid ' + (on ? '#0d0d0d' : 'rgba(13,13,13,.18)'), background: on ? '#0d0d0d' : 'rgba(255,255,255,.6)', color: on ? '#fff' : '#0d0d0d', transition: 'all .2s' } }; }),
+      // Menu recommendation of the chosen chip (photo / name / price from the POS menu); none while the menu loads or
+      // when no product of that chip is on the menu / available.
+      need: (() => { const m = this.pickItems([].concat((cfg.heroPicks || [])[this.state.need] || []), 1)[0], src = m ? this.src(m.imgs[0]) : '';
+        return { kind: needText(NEEDS()[this.state.need] || ''), name: m ? m.name : '', price: m ? rp(m.price) : '', open: () => m && this.setState({ sel: m.id }), has: !!m,
+          imgStyle: { width: 64, height: 64, flexShrink: 0, borderRadius: 14, backgroundColor: '#e8e6e1', backgroundImage: src ? 'url("' + src + '")' : 'none', backgroundSize: 'cover', backgroundPosition: 'center' } }; })(),
+      needCardStyle: { all: 'unset', boxSizing: 'border-box', cursor: 'pointer', position: 'absolute', left: '-24%', bottom: '15%', zIndex: 3, display: 'flex', alignItems: 'center', gap: 12, padding: 10, paddingRight: 18, borderRadius: 20, background: 'rgba(255,255,255,.88)', backdropFilter: 'blur(16px)', border: '1px solid rgba(255,255,255,.95)', boxShadow: '0 20px 50px rgba(13,13,13,.18)', maxWidth: 290, transform: 'translate(' + (this.state.hx * -22) + 'px,' + (this.state.hyM * -18) + 'px)', transition: 'transform .3s ease-out' },
       heroMediaStyle: { position: 'relative', zIndex: 1, height: 'clamp(520px, 74vh, 720px)', aspectRatio: this.props.heroVideo ? (this.state.vAR || '9/16') : '4/5', maxWidth: '100%', borderRadius: 28, overflow: 'hidden', background: 'linear-gradient(90deg,#e7e6e3 0%,#f3f2f0 45%,#e7e6e3 90%) 0 0/220% 100%', animation: 'skMove 1.25s ease-in-out infinite', boxShadow: '0 40px 90px rgba(13,13,13,.28), 0 0 0 1px rgba(255,255,255,.6) inset', transform: 'translateY(' + (this.state.hy * -0.1) + 'px)', willChange: 'transform' },
       // Pauses the About-section video (site music) while the menu / order / checkout / history / product view is open
       mediaHold: !!(this.state.checkout || this.state.full || this.state.hist || this.state.sel || this.state.os),
