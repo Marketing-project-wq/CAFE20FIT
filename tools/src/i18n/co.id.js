@@ -114,4 +114,16 @@ I18N.add('id', {
   co_add_note: "Tambah catatan",
   co_aria_customize: "Ubah pilihan {name}",
   co_note_line: "Catatan: {note}",
+  // Daftar "Lihat Semua Voucher" + voucher khusus metode pembayaran
+  co_see_vouchers: "Lihat semua voucher",
+  co_vouchers_title: "Voucher tersedia",
+  co_voucher_loading: "Memuat voucher…",
+  co_voucher_none: "Belum ada voucher yang bisa dipakai untuk order ini.",
+  co_voucher_min: "Min. belanja {min}",
+  co_voucher_pay: "Bayar pakai {list}",
+  co_voucher_bin: "Kartu tertentu saja",
+  co_voucher_until: "Sampai {date}",
+  co_voucher_max: "maks {max}",
+  co_voucher_use: "Pakai",
+  co_voucher_not_eligible: "Belum memenuhi syarat",
 });

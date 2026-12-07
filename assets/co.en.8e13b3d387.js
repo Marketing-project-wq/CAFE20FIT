@@ -115,4 +115,16 @@ I18N.add('en', {
   co_add_note: "Add note",
   co_aria_customize: "Customize {name}",
   co_note_line: "Note: {note}",
+  // "Lihat Semua Voucher" list + payment-specific vouchers
+  co_see_vouchers: "See all vouchers",
+  co_vouchers_title: "Available vouchers",
+  co_voucher_loading: "Loading vouchers…",
+  co_voucher_none: "No vouchers available for this order right now.",
+  co_voucher_min: "Min. order {min}",
+  co_voucher_pay: "Pay with {list}",
+  co_voucher_bin: "Selected cards only",
+  co_voucher_until: "Until {date}",
+  co_voucher_max: "max {max}",
+  co_voucher_use: "Use",
+  co_voucher_not_eligible: "Not eligible yet",
 });
