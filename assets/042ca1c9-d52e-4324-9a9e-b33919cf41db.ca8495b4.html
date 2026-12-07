@@ -652,7 +652,14 @@ class Component extends DCLogic {
     const r = this.props.resume;
     if (r && r.code && r.token && m !== 'venue') Object.assign(next, { mode: 'grab', step: 'wait', code: r.code, token: r.token });
     this.setState(next, () => { if (r && r.code && r.token && m !== 'venue') this.resumePay(); });
+    // Campaign CTA deep-link (?voucher=CODE, set by tools/src/campaign.js): pre-fill + apply once the cart is ready.
+    try {
+      const vq = (new URLSearchParams(location.search).get('voucher') || '').trim().toUpperCase().replace(/\s/g, '');
+      if (vq) this.setState({ promo: vq }, () => { if (this.cartLines().length) this.applyPromo(); });
+    } catch (e) {}
+    setTimeout(() => this.ensureVoucherButton(), 0);
   }
+  componentDidUpdate() { this.ensureVoucherButton(); }
   // ---------- cart (shared store) ----------
   setCart(next) { const c = API().cartSet(next); this.setState({ cart: c }); this.cartChanged(); }
   lineInc(key) { const c = this.state.cart; if (!c[key]) return; const m = this.item(c[key].id); if (m && m.available === false) return; this.setCart({ ...c, [key]: { ...c[key], qty: c[key].qty + 1 } }); }
@@ -777,7 +784,7 @@ class Component extends DCLogic {
     if (/^#order\//.test(h)) { try { history.replaceState(null, '', location.pathname + location.search + (this._pushed ? '#order' : '')); } catch (e) {} }
     if (this._pushed && !this._popped && location.hash === '#order') { try { history.back(); } catch (e) {} }
   }
-  componentWillUnmount() { window.removeEventListener('20fit-lang', this._onLang); window.removeEventListener('keydown', this._esc, true); this._offCart && this._offCart(); this._offTable && this._offTable(); clearTimeout(this._pv); (this._ts || []).forEach(clearTimeout); clearInterval(this._ci); clearInterval(this._qi); clearInterval(this._wi); clearInterval(this._xw); clearTimeout(this._3t); this.stopLive(); window.removeEventListener('popstate', this._pop); document.body.style.overflow = ''; }
+  componentWillUnmount() { window.removeEventListener('20fit-lang', this._onLang); window.removeEventListener('keydown', this._esc, true); this._offCart && this._offCart(); this._offTable && this._offTable(); clearTimeout(this._pv); (this._ts || []).forEach(clearTimeout); clearInterval(this._ci); clearInterval(this._qi); clearInterval(this._wi); clearInterval(this._xw); clearTimeout(this._3t); clearTimeout(this._mv); this.stopLive(); this.closeVouchers(); this.removeVoucherButton(); window.removeEventListener('popstate', this._pop); document.body.style.overflow = ''; }
   later(fn, ms) { (this._ts = this._ts || []).push(setTimeout(fn, ms)); }
   dayText() { const d = new Date(); d.setDate(d.getDate() + (this.state.dayI || 0)); return this.fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }); }
   menu() { return this.props.menu || []; }
@@ -832,19 +839,159 @@ class Component extends DCLogic {
     const pi = this.state.promoInfo; if (!pi || !pi.ok) return 0;
     return Math.max(0, Number(pi.discount) || 0);
   }
+  voucherItems() { return this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send })); }
+  digitsOnly(v) { return String(v || '').replace(/\D/g, ''); }
+  // The payment identity used to validate payment-method-specific vouchers (spec promo kartu / e-wallet / VA).
+  // A web Grab & Go order is paid online through the channel picked in the pay step (qris / e-wallet / VA bank /
+  // card group + card BIN); the old offline flow uses the cf_payment_method in grabPay. BIN = first 6–8 digits of the
+  // card, read in-page, never the full number. The SERVER re-checks all of this at charge (cafe_charge_apply_payment);
+  // what we send here only drives the preview discount.
+  voucherScope() {
+    const s = this.state, online = s.mode === 'grab' && GRAB_ONLINE;
+    if (!online) return { method: s.mode === 'grab' ? (s.grabPay || null) : null, channel: null, bin: null };
+    let channel = null, bin = null;
+    if (s.pay === 'qris') channel = 'qris';
+    else if (s.pay === 'ewallet') channel = s.ewChoice === 'ovo' ? 'ew_ovo' : 'ewallet';
+    else if (s.pay === 'va') channel = ({ BCA: 'va_bca', MANDIRI: 'va_mandiri', BNI: 'va_bni', BRI: 'va_bri', PERMATA: 'va_permata', CIMB: 'va_cimb' })[s.vaBank || 'BCA'] || 'va';
+    else if (s.pay === 'credit') channel = 'credit';
+    else if (s.pay === 'debit') channel = 'debit';
+    if (s.pay === 'credit' || s.pay === 'debit') { const d = this.digitsOnly(s.cNum).slice(0, 8); bin = d.length >= 6 ? d : null; }
+    return { method: null, channel, bin };
+  }
   applyPromo() {
     const s = this.state, code = (s.promo || '').trim();
     if (!code) { this.setState({ promoInfo: null }); return; }
     if (s.promoBusy) return;
-    const items = this.cartLines().map(l => ({ menu_id: l.id, qty: l.qty, addon_option_ids: l.send }));
-    const method = s.mode === 'grab' ? s.grabPay : null;
+    const sc = this.voucherScope();
     this.setState({ promoBusy: true });
-    API().checkVoucher(code, items, method, s.phone, s.email)
+    API().checkVoucher(code, this.voucherItems(), sc.method, s.phone, s.email, sc.channel, sc.bin)
       .then(r => this.setState({ promoBusy: false, promoInfo: r && r.ok
         ? { ok: true, code: r.code, discount: Number(r.discount) || 0, name: r.name || null }
         : { ok: false, message: (r && r.message) || { k: 'co_voucher_invalid' } } }))
       .catch(e => this.setState({ promoBusy: false, promoInfo: { ok: false, message: msgOf(e, 'co_voucher_invalid') } }));
   }
+  // Re-check an applied voucher after the payment method / card number changes: a payment-specific promo may now
+  // qualify, or stop qualifying (then the message says why, e.g. "khusus Kartu Kredit Mandiri"). Debounced for typing.
+  revalidatePromo() {
+    if (this.state.code) return;                        // order created: the server owns the discount now
+    if (!(this.state.promo || '').trim() || !this.state.promoInfo) return;
+    clearTimeout(this._mv);
+    this._mv = setTimeout(() => this.applyPromo(), 300);
+  }
+  // ---------- "Lihat Semua Voucher": the listed vouchers for this cart + payment choice (cafe_list_vouchers) ----------
+  // Rendered as a body-level sheet (the design template owns the checkout markup; this stays out of its way). Eligible
+  // vouchers are tappable; ineligible ones are shown disabled with the server's reason so the buyer knows what to change.
+  voucherDiscountLabel(v) {
+    if (v.discount_type === 'percent' || v.discount_type === 'percentage') {
+      let t = (Number(v.discount_value) || 0) + '%';
+      if (Number(v.max_discount) > 0) t += ' · ' + this.tx('co_voucher_max', { max: rp(v.max_discount) });
+      return t;
+    }
+    return rp(v.discount_value);
+  }
+  _vlStyle() {
+    if (document.getElementById('cf-vl-style')) return;
+    try { const st = document.createElement('style'); st.id = 'cf-vl-style';
+      st.textContent = '@keyframes cfPopFade{from{opacity:0}to{opacity:1}}@keyframes cfSheetUp{from{transform:translateY(100%)}to{transform:none}}';
+      document.head.appendChild(st); } catch (e) {}
+  }
+  openVouchers() {
+    if (this._vlNode || this.state.code) return;
+    this._vlStyle();
+    const self = this, A = API();
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('style', 'position:fixed;inset:0;z-index:2147482100;display:flex;align-items:flex-end;justify-content:center;' +
+      'background:rgba(13,13,13,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);animation:cfPopFade .2s ease both');
+    const sheet = document.createElement('div');
+    sheet.setAttribute('style', 'box-sizing:border-box;width:min(100%,560px);max-height:86vh;overflow:auto;background:#f4f4f2;' +
+      "border-radius:28px 28px 0 0;padding:20px 20px 28px;font-family:'Manrope',system-ui,sans-serif;animation:cfSheetUp .3s cubic-bezier(.2,.8,.2,1) both");
+    const head = document.createElement('div'); head.setAttribute('style', 'display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px');
+    const title = document.createElement('div'); title.textContent = self.tx('co_vouchers_title');
+    title.setAttribute('style', "font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;font-size:26px;letter-spacing:-.01em;color:#0d0d0d");
+    const close = document.createElement('button'); close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', self.tx('co_close'));
+    close.setAttribute('style', 'all:unset;cursor:pointer;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#5a5a5a;font-size:22px');
+    close.addEventListener('click', function () { self.closeVouchers(); });
+    head.appendChild(title); head.appendChild(close);
+    const body = document.createElement('div'); body.setAttribute('style', 'display:flex;flex-direction:column;gap:10px');
+    body.textContent = self.tx('co_voucher_loading');
+    sheet.appendChild(head); sheet.appendChild(body); overlay.appendChild(sheet);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) self.closeVouchers(); });
+    this._vlEsc = function (e) { if (e.key === 'Escape' || e.keyCode === 27) self.closeVouchers(); };
+    document.addEventListener('keydown', this._vlEsc);
+    document.body.appendChild(overlay);
+    this._vlNode = overlay; this._vlBody = body;
+    const sc = this.voucherScope(), s = this.state;
+    A.listVouchers(this.voucherItems(), sc.method, sc.channel, s.phone, s.email, sc.bin)
+      .then(function (list) { self.renderVoucherRows(list || []); })
+      .catch(function () { self.renderVoucherRows([]); });
+  }
+  renderVoucherRows(list) {
+    if (!this._vlBody) return;
+    const self = this, body = this._vlBody; body.textContent = '';
+    if (!list.length) {
+      const e = document.createElement('div');
+      e.setAttribute('style', 'padding:24px 4px;text-align:center;color:#5a5a5a;font-size:14px');
+      e.textContent = self.tx('co_voucher_none'); body.appendChild(e); return;
+    }
+    list.forEach(function (v) {
+      const ok = !!v.eligible;
+      const cardEl = document.createElement(ok ? 'button' : 'div');
+      if (ok) cardEl.type = 'button';
+      cardEl.setAttribute('style', 'all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:14px 16px;border-radius:18px;background:#fff;' +
+        'border:1px solid ' + (ok ? 'rgba(227,10,46,.3)' : 'rgba(13,13,13,.08)') + ';' + (ok ? 'cursor:pointer;' : 'opacity:.62;'));
+      const top = document.createElement('div'); top.setAttribute('style', 'display:flex;align-items:baseline;justify-content:space-between;gap:10px');
+      const nm = document.createElement('div'); nm.setAttribute('style', 'font-weight:800;font-size:15px;color:#0d0d0d'); nm.textContent = v.name || v.code;
+      const val = document.createElement('div'); val.textContent = self.voucherDiscountLabel(v);
+      val.setAttribute('style', "font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:18px;color:#e30a2e;white-space:nowrap");
+      top.appendChild(nm); top.appendChild(val);
+      const code = document.createElement('div'); code.textContent = v.code;
+      code.setAttribute('style', "font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.1em;color:#5a5a5a");
+      cardEl.appendChild(top); cardEl.appendChild(code);
+      const terms = [];
+      if (Number(v.min_transaction) > 0) terms.push(self.tx('co_voucher_min', { min: rp(v.min_transaction) }));
+      if (!v.payment_all_methods) { const pm = (v.methods || []).concat(v.channels || []).map(function (x) { return x.label; }).filter(Boolean); if (pm.length) terms.push(self.tx('co_voucher_pay', { list: pm.join(', ') })); }
+      if (v.requires_bin) terms.push(self.tx('co_voucher_bin'));
+      if (v.valid_until) terms.push(self.tx('co_voucher_until', { date: API().dayLabel(v.valid_until, self.viewLang()) }));
+      if (terms.length) { const tt = document.createElement('div'); tt.setAttribute('style', 'font-size:12px;color:#5a5a5a;line-height:1.45'); tt.textContent = terms.join(' · '); cardEl.appendChild(tt); }
+      if (ok) {
+        const ap = document.createElement('div'); ap.textContent = self.tx('co_voucher_use') + ' · −' + rp(v.discount) + '  →';
+        ap.setAttribute('style', "margin-top:2px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:14px;text-transform:uppercase;color:#e30a2e");
+        cardEl.appendChild(ap);
+        cardEl.addEventListener('click', function () { self.pickVoucher(v.code); });
+      } else {
+        const rs = document.createElement('div'); rs.setAttribute('style', 'font-size:12px;font-weight:700;color:#c70026');
+        rs.textContent = self.msg(v.reason) || self.tx('co_voucher_not_eligible'); cardEl.appendChild(rs);
+      }
+      body.appendChild(cardEl);
+    });
+  }
+  pickVoucher(code) { this.closeVouchers(); this.setState({ promo: code, promoInfo: null }, () => this.applyPromo()); }
+  closeVouchers() {
+    try { document.removeEventListener('keydown', this._vlEsc); } catch (e) {}
+    if (this._vlNode && this._vlNode.parentNode) this._vlNode.parentNode.removeChild(this._vlNode);
+    this._vlNode = null; this._vlBody = null;
+  }
+  // The design template owns the voucher code input; add the "See all vouchers" link next to it without touching that
+  // markup, by finding the code <input> (its placeholder) and inserting the button after its row. Re-checked each render.
+  ensureVoucherButton() {
+    try {
+      if (this.state.code) { this.removeVoucherButton(); return; }   // only before the order is created
+      if (document.getElementById('cf-vl-btn')) return;
+      const ph = this.tx('co_voucher_code_optional'), inputs = document.querySelectorAll('input[placeholder]');
+      let input = null;
+      for (let i = 0; i < inputs.length; i++) { if (inputs[i].placeholder === ph) { input = inputs[i]; break; } }
+      if (!input || !input.parentElement) { this.removeVoucherButton(); return; }
+      const btn = document.createElement('button');
+      btn.id = 'cf-vl-btn'; btn.type = 'button'; btn.textContent = this.tx('co_see_vouchers');
+      btn.setAttribute('style', 'all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;margin-top:8px;' +
+        "font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:14px;letter-spacing:.03em;text-transform:uppercase;color:#e30a2e;text-decoration:underline;text-underline-offset:3px");
+      btn.addEventListener('click', () => this.openVouchers());
+      input.parentElement.insertAdjacentElement('afterend', btn);
+      this._vlBtn = btn;
+    } catch (e) {}
+  }
+  removeVoucherButton() { try { const b = this._vlBtn || document.getElementById('cf-vl-btn'); if (b && b.parentNode) b.parentNode.removeChild(b); } catch (e) {} this._vlBtn = null; }
   // Real Xendit QRIS: counts down to the QR's own expiry; afterwards "Generate new QR" asks for a new one.
   startQr(pay) {
     clearInterval(this._qi);
@@ -949,13 +1096,13 @@ class Component extends DCLogic {
     if (id === 'va') {
       const banks = [['BCA', 'logos/bca.png'], ['MANDIRI', 'logos/mandiri.webp'], ['BNI', 'logos/bni.png'], ['BRI', 'logos/bri.png'], ['PERMATA'], ['BSI'], ['CIMB']];
       return wrap([h('div', { key: 't', style: small }, this.tx('co_va_drop_hint')),
-        h('div', { key: 'g', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(92px,1fr))', gap: 8 } }, banks.map(([b, logo]) => chip((s.vaBank || 'BCA') === b, b, () => this.setState({ vaBank: b }), logo)))]);
+        h('div', { key: 'g', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(92px,1fr))', gap: 8 } }, banks.map(([b, logo]) => chip((s.vaBank || 'BCA') === b, b, () => this.setState({ vaBank: b }, () => this.revalidatePromo()), logo)))]);
     }
     if (id === 'ewallet') {
       const ovo = s.ewChoice === 'ovo', phone = s.ovoPhone != null ? s.ovoPhone : s.phone;
       return wrap([h('div', { key: 'g', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
-          chip(!ovo, 'ShopeePay · GoPay · DANA · LinkAja', () => this.setState({ ewChoice: 'qris' })),
-          chip(ovo, 'OVO', () => this.setState({ ewChoice: 'ovo' }), logoSrc('ovo'))),
+          chip(!ovo, 'ShopeePay · GoPay · DANA · LinkAja', () => this.setState({ ewChoice: 'qris' }, () => this.revalidatePromo())),
+          chip(ovo, 'OVO', () => this.setState({ ewChoice: 'ovo' }, () => this.revalidatePromo()), logoSrc('ovo'))),
         ovo ? h('div', { key: 'o', style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('div', { style: small }, this.tx('co_ovo_drop_hint')), input(phone, v => this.setState({ ovoPhone: v }), '0812xxxxxxx', { type: 'tel', inputMode: 'numeric' }))
           : h('div', { key: 'q', style: small }, this.tx('co_qris_drop_hint'))]);
     }
@@ -967,7 +1114,7 @@ class Component extends DCLogic {
       }
       const fmtNum = v => v.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ');
       const fmtExp = v => { const d = v.replace(/\D/g, '').slice(0, 4); return d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; };
-      return wrap([input(s.cNum, v => this.setState({ cNum: fmtNum(v) }), this.tx('co_card_number'), { key: 'n', inputMode: 'numeric', autoComplete: 'cc-number' }),
+      return wrap([input(s.cNum, v => this.setState({ cNum: fmtNum(v) }, () => this.revalidatePromo()), this.tx('co_card_number'), { key: 'n', inputMode: 'numeric', autoComplete: 'cc-number' }),
         h('div', { key: 'r', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
           input(s.cExp, v => this.setState({ cExp: fmtExp(v) }), this.tx('co_mm_yy'), { inputMode: 'numeric', autoComplete: 'cc-exp' }),
           input(s.cCvv, v => this.setState({ cCvv: v.replace(/\D/g, '').slice(0, 4) }), 'CVV', { inputMode: 'numeric', type: 'password', autoComplete: 'cc-csc' })),
@@ -1386,7 +1533,7 @@ class Component extends DCLogic {
       qrNote: x('co_qr_note', { min: Math.round(qrSpan / 60) }),
       qrBoxStyle: { padding: 16, borderRadius: 24, background: '#fff', border: '1px solid rgba(13,13,13,.08)', opacity: qrExpired ? .25 : 1, filter: qrExpired ? 'blur(2px)' : 'none', transition: 'opacity .3s' },
       methods: METHODS.map(m => ({ label: mLabel(m), desc: x(m.desc), drop: s.pay === m.id ? this.dropFor(m.id) : null,
-        pick: () => { this.setState({ pay: m.id, err: '' }); if (m.id === 'credit' || m.id === 'debit') this.loadXendit(); },
+        pick: () => { this.setState({ pay: m.id, err: '' }, () => this.revalidatePromo()); if (m.id === 'credit' || m.id === 'debit') this.loadXendit(); },
         logos: m.logos.map(k => ({ src: logoSrc(k), alt: LOGO_ALT[k] })),
         ring: s.pay === m.id
           ? { width: 22, height: 22, borderRadius: '50%', boxSizing: 'border-box', flexShrink: 0, border: '2px solid #e30a2e', background: 'radial-gradient(circle, #e30a2e 0 5px, transparent 5px)' }

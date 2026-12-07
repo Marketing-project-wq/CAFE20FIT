@@ -246,6 +246,15 @@
     return menuP;
   }
   function getConfig(force) { if (!configP || force) configP = rpc('cafe_get_web_config').catch(function (e) { configP = null; throw e; }); return configP; }
+  // Landing campaigns: { popup: [...], cards: [...] } — active + in-period, priority desc (backend decides).
+  // Older backend without the RPC → treated as "no campaigns" (never blocks the page).
+  var campaignsP = null;
+  function getCampaigns(force) {
+    if (!campaignsP || force) campaignsP = rpc('cafe_get_web_campaigns').then(function (r) {
+      return { popup: (r && Array.isArray(r.popup)) ? r.popup : [], cards: (r && Array.isArray(r.cards)) ? r.cards : [] };
+    }).catch(function () { campaignsP = null; return { popup: [], cards: [] }; });
+    return campaignsP;
+  }
 
   // ---------- customer RPCs ----------
   // Returns the order plus `pay`: { kind: 'qr', qr_string, expires_at } | { kind: 'redirect', url, expires_at },
@@ -294,8 +303,17 @@
   function rate(code, food, service, comment) { return rpc('cafe_rate_order', { p_code: code, p_token: tokenFor(code), p_food: food, p_service: service, p_comment: comment || '' }); }
   function slotAvailability(date) { return rpc('cafe_get_slot_availability', { p_date: date }); }
   function checkPromo(code, amount) { return rpc('cafe_check_promo', { p_code: String(code || '').trim(), p_amount: Math.round(Number(amount) || 0) }); }
-  function checkVoucher(code, items, method, phone, email) {
-    return rpc('cafe_check_voucher', { p_code: String(code || '').trim(), p_items: items || [], p_method: method || null, p_phone: phone || null, p_email: email || null });
+  function checkVoucher(code, items, method, phone, email, channel, bin) {
+    return rpc('cafe_check_voucher', { p_code: String(code || '').trim(), p_items: items || [], p_method: method || null, p_phone: phone || null, p_email: email || null, p_channel: channel || null, p_bin: bin || null });
+  }
+  // "Lihat Semua Voucher": every LISTED voucher with terms + a live eligibility check for this cart / method / BIN.
+  // Each row: { code, name, discount_type, discount_value, max_discount, min_transaction, valid_from, valid_until,
+  //   scope_all_products, payment_all_methods, requires_bin, methods:[{code,label}], channels:[{code,label}],
+  //   eligible, discount, reason, reason_code }. Older backend without the RPC → empty list (code input still works).
+  function listVouchers(items, method, channel, phone, email, bin) {
+    return rpc('cafe_list_vouchers', { p_items: items || [], p_method: method || null, p_channel: channel || null, p_phone: phone || null, p_email: email || null, p_bin: bin || null })
+      .then(function (r) { return Array.isArray(r) ? r : []; })
+      .catch(function () { return []; });
   }
   function cancelMyOrder(code, token) { return rpc('cafe_cancel_my_order', { p_code: code, p_token: token || tokenFor(code) }); }
 
@@ -458,13 +476,13 @@
   window.CafeApi = {
     rpc: rpc, on: on, emit: emit,
     getRefs: getRefs, addRef: addRef, pushKey: pushKey, pushSubscribe: pushSubscribe, tokenFor: tokenFor, markSeen: markSeen, hasUnseen: hasUnseen,
-    getMenu: getMenu, getConfig: getConfig,
+    getMenu: getMenu, getConfig: getConfig, getCampaigns: getCampaigns,
     tableSessionGet: tableSessionGet, tableSessionSet: tableSessionSet, tableSessionClear: tableSessionClear, tableResolve: tableResolve, claimPointSet: claimPointSet, setOrigin: setOrigin, customerGet: customerGet, customerSet: customerSet,
     claimPoint: claimPoint, claimMine: claimMine, claimOrder: claimOrder, claimFind: claimFind, queueInfo: queueInfo,
     cartGet: cartGet, cartSet: cartSet, payOpenGet: payOpenGet, payOpenSet: payOpenSet, payOpenClear: payOpenClear,
     getOrderFull: getOrderFull, mergeQueue: mergeQueue, isCurrent: isCurrent,
     createOrder: createOrder, pay: pay, card: card, payStatus: payStatus, createVenue: createVenue, addVenueRefreshment: addVenueRefreshment, getOrder: getOrder, getMyOrders: getMyOrders,
-    findOrder: findOrder, arrived: arrived, rate: rate, slotAvailability: slotAvailability, checkPromo: checkPromo, checkVoucher: checkVoucher, cancelMyOrder: cancelMyOrder, watch: watch,
+    findOrder: findOrder, arrived: arrived, rate: rate, slotAvailability: slotAvailability, checkPromo: checkPromo, checkVoucher: checkVoucher, listVouchers: listVouchers, cancelMyOrder: cancelMyOrder, watch: watch,
     rp: rp, time: time, dateTime: dateTime, dayLabel: dayLabel, ymd: ymd, optionsText: optionsText,
     KIND: KIND, methodLabel: methodLabel, SESSION: SESSION, orderLang: orderLang, srvMsg: srvMsg, status: status, pillStyle: pillStyle, trackSteps: trackSteps, qrSvg: qrSvg
   };
