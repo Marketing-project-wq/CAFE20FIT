@@ -590,10 +590,14 @@ const METHODS = [
   { id: 'ewallet', label: 'co_m_ewallet', desc: 'co_m_ewallet_desc', logos: ['ovo', 'shopeepay'] },
   { id: 'credit', label: 'co_m_credit', desc: 'co_m_credit_desc', logos: ['visamc'] },
   { id: 'debit', label: 'co_m_debit', desc: 'co_m_debit_desc', logos: ['visamc'] },
-  { id: 'va', label: 'co_m_va', desc: 'co_m_va_desc', logos: ['bca', 'mandiri', 'bni', 'bri'] }
+  { id: 'va', label: 'co_m_va', desc: 'co_m_va_desc', logos: ['bca', 'bni', 'bri'] }
 ];
-// Every method is paid through Xendit (admin.20fit.id/api/cafe) WITHOUT leaving this page: QRIS shows a real
-// Xendit QR, VA shows the account number, OVO pushes to the OVO app, cards are verified (3-D Secure) in-page.
+// Every method is paid through DOKU (admin.20fit.id/api/cafe, since 2026-12-10): QRIS shows a real DOKU QR and VA the
+// account number on this page; DANA / ShopeePay / OVO hand over to the wallet and come back to #order/CODE; cards are
+// entered on DOKU's secure card page (3-D Secure) shown in an iframe on this page. GoPay / LinkAja: scan the QRIS.
+// Mandiri VA is not on the DOKU account.
+const VA_BANK_LIST = [['BCA', 'logos/bca.png'], ['BNI', 'logos/bni.png'], ['BRI', 'logos/bri.png'], ['PERMATA'], ['BSI'], ['CIMB']];
+const EW_LIST = [['qris', 'QRIS · GoPay · LinkAja'], ['dana', 'DANA'], ['shopeepay', 'ShopeePay', 'logos/shopeepay.svg'], ['ovo', 'OVO', 'logos/ovo.svg']];
 const LOGO_ALT = { qris: 'QRIS', gopay: 'GoPay', ovo: 'OVO', shopeepay: 'ShopeePay', visa: 'Visa', visamc: 'Visa, Mastercard', mastercard: 'Mastercard', jcb: 'JCB', gpn: 'GPN', bca: 'BCA', mandiri: 'Mandiri', bni: 'BNI', bri: 'BRI' };
 // Real brand marks where we have them (self-hosted in /logos, same files as the calorie app); the rest keep the lettermark SVGs.
 const LOGO_SRC = { qris: 'logos/qris.png', ovo: 'logos/ovo.svg', shopeepay: 'logos/shopeepay.svg', bca: 'logos/bca.png', bni: 'logos/bni.png', bri: 'logos/bri.png', mandiri: 'logos/mandiri.webp', visamc: 'logos/visa-mastercard.webp' };
@@ -620,7 +624,7 @@ const TZ = 'Asia/Jakarta';
 const pill = (bg, fg) => ({ padding: '6px 12px', borderRadius: 999, background: bg, color: fg, fontFamily: "'JetBrains Mono',monospace", fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', whiteSpace: 'nowrap', flexShrink: 0 });
 
 class Component extends DCLogic {
-  state = { lang: I18N.lang(), step: 'mode', mode: null, cart: {}, cat: 'All', fulfil: 'pickup', name: '', address: '', note: '', deals: {}, pax: 2, dayI: 0, slot: '', date: '', session: SESSIONS[1], event: 'Birthday', guests: 20, refresh: true, vStart: '', vEnd: '', vServe: '', pay: '', checking: false, lastCheck: 0, email: '', optIn: false, phone: '', qrEnd: 0, qrStart: 0, qrStr: '', payBusy: false, vaBank: 'BCA', ewChoice: 'qris', vaInfo: null, ovoSent: null, ovoPhone: null, cardKey: '', xReady: false, cardBusy: false, threeDs: '', cNum: '', cExp: '', cCvv: '', copied: false, now: 0, qrSeed: 1, code: '', token: '', cfg: null, avail: {}, created: null, live: null, partySize: '', grabPay: '', promo: '', promoInfo: null, promoBusy: false, busy: false, err: '', confirmUntil: 0, rateMsg: { k: 'co_rate_later' } };
+  state = { lang: I18N.lang(), step: 'mode', mode: null, cart: {}, cat: 'All', fulfil: 'pickup', name: '', address: '', note: '', deals: {}, pax: 2, dayI: 0, slot: '', date: '', session: SESSIONS[1], event: 'Birthday', guests: 20, refresh: true, vStart: '', vEnd: '', vServe: '', pay: '', checking: false, lastCheck: 0, email: '', optIn: false, phone: '', qrEnd: 0, qrStart: 0, qrStr: '', payBusy: false, vaBank: 'BCA', ewChoice: 'qris', vaInfo: null, ovoSent: null, ovoPhone: null, cardKey: '', cardUrl: '', xReady: false, cardBusy: false, threeDs: '', cNum: '', cExp: '', cCvv: '', copied: false, now: 0, qrSeed: 1, code: '', token: '', cfg: null, avail: {}, created: null, live: null, partySize: '', grabPay: '', promo: '', promoInfo: null, promoBusy: false, busy: false, err: '', confirmUntil: 0, rateMsg: { k: 'co_rate_later' } };
   componentDidMount() {
     // EN | ID switch (tools/src/i18n.js): re-render every text on change
     this._onLang = () => this.setState({ lang: I18N.lang() }); window.addEventListener('20fit-lang', this._onLang);
@@ -673,7 +677,7 @@ class Component extends DCLogic {
   }
   methodLogos(id) {
     const s = this.state, m = METHODS.find(x => x.id === id); if (!m) return [];
-    const keys = id === 'ewallet' ? (s.ewChoice === 'ovo' ? ['ovo'] : ['qris', 'shopeepay']) : id === 'va' ? [({ BCA: 'bca', MANDIRI: 'mandiri', BNI: 'bni', BRI: 'bri' })[s.vaBank || 'BCA']].filter(Boolean) : m.logos;
+    const keys = id === 'ewallet' ? (s.ewChoice === 'ovo' ? ['ovo'] : s.ewChoice === 'shopeepay' ? ['shopeepay'] : ['qris']) : id === 'va' ? [({ BCA: 'bca', MANDIRI: 'mandiri', BNI: 'bni', BRI: 'bri' })[s.vaBank || 'BCA']].filter(Boolean) : m.logos;
     return keys.map(k => ({ src: logoSrc(k), alt: LOGO_ALT[k] }));
   }
   // Active table session (from a table QR), or null = Grab n Go.
@@ -1002,13 +1006,27 @@ class Component extends DCLogic {
   // Hand the buyer to the payment, always on this page (owner: no Xendit checkout redirect).
   usePay(pay, amount) {
     if (!pay) return;
+    // DANA / ShopeePay / OVO: off to the wallet; it sends the buyer back to #order/CODE, where this order reopens.
+    if (pay.kind === 'redirect' && /^https:\/\//.test(pay.url || '')) { this.setState({ payBusy: true }); location.href = pay.url; return; }
+    // Card: DOKU's card page (3-D Secure) inside the dropdown; the end of that page posts 'card-return' to us.
+    if (pay.kind === 'card_page' && /^https:\/\//.test(pay.url || '')) { this.setState({ cardUrl: pay.url, cardBusy: false, err: '' }); this.listenCard(); return; }
     if (pay.kind === 'card') { this.loadXendit(pay.public_key, () => this.payCard(amount)); return; }
     if (pay.kind === 'qr') { this.startQr(pay); return; }
     if (pay.kind === 'va') { this.setState({ step: 'va', vaInfo: pay, err: '' }); return; }
     if (pay.kind === 'ovo') { this.setState({ step: 'ewallet', ovoSent: pay, ovoAt: Date.now(), err: '' }); return; }
     if (pay.kind === 'choose') this.setState({ step: this.state.pay === 'va' ? 'va' : 'ewallet', err: '' });
   }
-  // Start / reuse a payment for the order. opts: { channel: qris|ovo|va|card, bank, phone }
+  listenCard() {
+    if (this._cardMsg) return;
+    this._cardMsg = e => {
+      const d = e && e.data;
+      if (!d || d.cafePay !== 'card-return' || !/^https:\/\/admin\.20fit\.id$/.test(e.origin || '')) return;
+      if (d.failed) this.setState({ cardUrl: '', err: { k: 'co_err_card_failed' } });
+      this.fetchLive();
+    };
+    window.addEventListener('message', this._cardMsg);
+  }
+  // Start / reuse a payment for the order. opts: { channel: qris|dana|shopeepay|ovo|va|card, bank }
   retryPay(opts) {
     const s = this.state; if (s.payBusy || !s.code) return;
     this.setState({ payBusy: true, err: '' });
@@ -1020,14 +1038,13 @@ class Component extends DCLogic {
   payOpts() {
     const s = this.state;
     if (s.pay === 'va') return { channel: 'va', bank: s.vaBank || 'BCA' };
-    if (s.pay === 'ewallet') return s.ewChoice === 'ovo' ? { channel: 'ovo', phone: s.ovoPhone != null ? s.ovoPhone : s.phone } : { channel: 'qris' };
+    if (s.pay === 'ewallet') return { channel: EW_LIST.some(e => e[0] === s.ewChoice) ? s.ewChoice : 'qris' };
     if (s.pay === 'credit' || s.pay === 'debit') return { channel: 'card' };
     return { channel: 'qris' };
   }
   dropOk() {
     const s = this.state;
-    if (s.pay === 'ewallet' && s.ewChoice === 'ovo') return String(s.ovoPhone != null ? s.ovoPhone : s.phone).replace(/\D/g, '').length >= 9;
-    if (s.pay === 'credit' || s.pay === 'debit') return (s.cNum || '').replace(/\D/g, '').length >= 13 && (s.cExp || '').replace(/\D/g, '').length === 4 && (s.cCvv || '').length >= 3;
+    if ((s.pay === 'credit' || s.pay === 'debit') && s.cardUrl) return false; // the card page is open: pay there
     return true;
   }
   // "Continue to pay" opens CONFIRM YOUR ORDER (nothing is created yet). "Yes, continue" creates the order and
@@ -1043,7 +1060,6 @@ class Component extends DCLogic {
   submitPay() {
     const s = this.state; if (s.busy || s.payBusy || s.cardBusy) return;
     if (!s.code) return this.createOrder();
-    if (s.pay === 'credit' || s.pay === 'debit') return this.payCard();
     this.retryPay(this.payOpts());
   }
   loadXendit(key, then) {
@@ -1094,19 +1110,23 @@ class Component extends DCLogic {
     const chip = (on, label, onClick, logo) => h('button', { key: label, onClick, style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 46, padding: '8px 12px', borderRadius: 14, background: '#fff', border: on ? '2px solid #e30a2e' : '1px solid rgba(13,13,13,.12)', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 14, textAlign: 'center' } }, logo ? logoEl(logo, label) : label);
     const input = (val, set, ph, extra) => h('input', Object.assign({ value: val || '', placeholder: ph, onChange: e => set(e.target.value), style: { boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(13,13,13,.15)', fontSize: 16, outline: 'none', background: '#fff', fontFamily: "'JetBrains Mono',monospace" } }, extra || {}));
     if (id === 'va') {
-      const banks = [['BCA', 'logos/bca.png'], ['MANDIRI', 'logos/mandiri.webp'], ['BNI', 'logos/bni.png'], ['BRI', 'logos/bri.png'], ['PERMATA'], ['BSI'], ['CIMB']];
+      const banks = VA_BANK_LIST;
       return wrap([h('div', { key: 't', style: small }, this.tx('co_va_drop_hint')),
         h('div', { key: 'g', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(92px,1fr))', gap: 8 } }, banks.map(([b, logo]) => chip((s.vaBank || 'BCA') === b, b, () => this.setState({ vaBank: b }, () => this.revalidatePromo()), logo)))]);
     }
     if (id === 'ewallet') {
-      const ovo = s.ewChoice === 'ovo', phone = s.ovoPhone != null ? s.ovoPhone : s.phone;
+      const cur = EW_LIST.some(e => e[0] === s.ewChoice) ? s.ewChoice : 'qris';
       return wrap([h('div', { key: 'g', style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
-          chip(!ovo, 'ShopeePay · GoPay · DANA · LinkAja', () => this.setState({ ewChoice: 'qris' }, () => this.revalidatePromo())),
-          chip(ovo, 'OVO', () => this.setState({ ewChoice: 'ovo' }, () => this.revalidatePromo()), logoSrc('ovo'))),
-        ovo ? h('div', { key: 'o', style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('div', { style: small }, this.tx('co_ovo_drop_hint')), input(phone, v => this.setState({ ovoPhone: v }), '0812xxxxxxx', { type: 'tel', inputMode: 'numeric' }))
-          : h('div', { key: 'q', style: small }, this.tx('co_qris_drop_hint'))]);
+          EW_LIST.map(([k, label, logo]) => chip(cur === k, label, () => this.setState({ ewChoice: k }, () => this.revalidatePromo()), logo))),
+        h('div', { key: 'q', style: small }, this.tx(cur === 'qris' ? 'co_qris_drop_hint' : 'co_ew_app_hint', { app: (EW_LIST.find(e => e[0] === cur) || [])[1] }))]);
     }
     if (id === 'credit' || id === 'debit') {
+      if (s.cardUrl) {
+        return wrap([h('div', { key: 'h', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 } }, h('div', { style: { fontWeight: 700, minWidth: 0 } }, this.tx('co_card_page_title')), h('button', { onClick: () => this.setState({ cardUrl: '' }), style: { all: 'unset', cursor: 'pointer', fontSize: 13, textDecoration: 'underline', color: '#5a5a5a', minHeight: 44, display: 'inline-flex', alignItems: 'center' } }, this.tx('co_cancel'))),
+          h('iframe', { key: 'f', src: s.cardUrl, title: this.tx('co_card_page_title'), allow: 'payment', style: { width: '100%', height: 640, border: '1px solid rgba(13,13,13,.1)', borderRadius: 14, background: '#fff' } }),
+          h('div', { key: 'n', style: small }, this.tx('co_card_secured_otp'))]);
+      }
+      if (!s.xReady || !s.cardKey) return wrap([h('div', { key: 's', style: small }, this.tx('co_card_doku_hint'))]);
       if (s.threeDs) {
         return wrap([h('div', { key: 'h', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 } }, h('div', { style: { fontWeight: 700, minWidth: 0 } }, this.tx('co_3ds_title')), h('button', { onClick: () => this.cancel3ds(), style: { all: 'unset', cursor: 'pointer', fontSize: 13, textDecoration: 'underline', color: '#5a5a5a', minHeight: 44, display: 'inline-flex', alignItems: 'center' } }, this.tx('co_cancel'))),
           h('iframe', { key: 'f', src: s.threeDs, title: this.tx('co_3ds_frame'), style: { width: '100%', height: 460, border: '1px solid rgba(13,13,13,.1)', borderRadius: 14, background: '#fff' } }),
@@ -1137,7 +1157,7 @@ class Component extends DCLogic {
     if (s.step === 'va') {
       const v = s.vaInfo;
       if (!v) {
-        const banks = [['BCA', 'logos/bca.png'], ['MANDIRI', 'logos/mandiri.webp'], ['BNI', 'logos/bni.png'], ['BRI', 'logos/bri.png'], ['PERMATA'], ['BSI'], ['CIMB']];
+        const banks = VA_BANK_LIST;
         return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } }, amount,
           h('div', { style: { fontWeight: 700, fontSize: 16 } }, this.tx('co_choose_bank')),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))', gap: 10 } }, banks.map(([b, logo]) => h('button', { key: b, onClick: () => this.retryPay({ channel: 'va', bank: b }), disabled: s.payBusy,
@@ -1533,7 +1553,7 @@ class Component extends DCLogic {
       qrNote: x('co_qr_note', { min: Math.round(qrSpan / 60) }),
       qrBoxStyle: { padding: 16, borderRadius: 24, background: '#fff', border: '1px solid rgba(13,13,13,.08)', opacity: qrExpired ? .25 : 1, filter: qrExpired ? 'blur(2px)' : 'none', transition: 'opacity .3s' },
       methods: METHODS.map(m => ({ label: mLabel(m), desc: x(m.desc), drop: s.pay === m.id ? this.dropFor(m.id) : null,
-        pick: () => { this.setState({ pay: m.id, err: '' }, () => this.revalidatePromo()); if (m.id === 'credit' || m.id === 'debit') this.loadXendit(); },
+        pick: () => { this.setState({ pay: m.id, err: '' }, () => this.revalidatePromo()); },
         logos: m.logos.map(k => ({ src: logoSrc(k), alt: LOGO_ALT[k] })),
         ring: s.pay === m.id
           ? { width: 22, height: 22, borderRadius: '50%', boxSizing: 'border-box', flexShrink: 0, border: '2px solid #e30a2e', background: 'radial-gradient(circle, #e30a2e 0 5px, transparent 5px)' }
