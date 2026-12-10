@@ -261,7 +261,10 @@
   // or `pay_error` when the order was made but its payment could not be started (retry with pay()).
   function createOrder(p) {
     var lang = (p && (p.language === 'id' || p.language === 'en')) ? p.language : L();
-    return payApi('/order', Object.assign({}, p, { language: lang })).then(function (res) {
+    // ui:'doku' = this page handles DOKU's card page + wallet hand-over (admin.20fit.id gives older pages Xendit card/OVO)
+    var body = Object.assign({}, p, { language: lang });
+    if (body.pay_opts) body.pay_opts = Object.assign({}, body.pay_opts, { ui: 'doku' });
+    return payApi('/order', body).then(function (res) {
       addRef({ code: res.code, token: res.access_token, kind: 'order', lang: lang }); // saved right away, before the payment screen
       return res;
     });
@@ -269,7 +272,7 @@
   // Live Xendit payment for an unpaid order: the same QR / invoice while it is valid, else a new one.
   // opts: { channel: 'qris' | 'ovo' | 'va' | 'card', bank: 'BCA'…, phone: '0812…' }. Every method stays on this page.
   function pay(code, token, opts) {
-    var b = { code: code, token: token || tokenFor(code) };
+    var b = { code: code, token: token || tokenFor(code), ui: 'doku' };
     Object.keys(opts || {}).forEach(function (k) { if (opts[k] != null) b[k] = opts[k]; });
     return payApi('/pay', b).then(function (r) { return r.pay; });
   }
