@@ -35,7 +35,7 @@ I18N.add('id', {
   // ---- payment methods ----
   co_m_qris: "QRIS", co_m_qris_desc: "Scan pakai aplikasi bank atau e-wallet apa saja",
   co_m_ewallet: "E-wallet", co_m_ewallet_desc: "DANA, ShopeePay, OVO · GoPay & LinkAja lewat QRIS",
-  co_m_credit: "Kartu kredit", co_m_credit_desc: "Visa, Mastercard, JCB",
+  co_m_credit: "Kartu kredit", co_m_credit_desc: "Visa, Mastercard · kartu bank Indonesia",
   co_m_debit: "Kartu debit", co_m_debit_desc: "Debit Visa / Mastercard",
   co_m_va: "Virtual account", co_m_va_desc: "BCA, BNI, BRI, Permata, BSI, CIMB",
   co_va_drop_hint: "Pilih bank kamu · nomor virtual account muncul di sini setelah kamu tekan Bayar",
@@ -44,6 +44,7 @@ I18N.add('id', {
   co_3ds_title: "Verifikasi dengan bank kamu", co_3ds_frame: "Verifikasi 3-D Secure", co_3ds_note: "Masukkan OTP yang dikirim bank kamu. Jangan tutup halaman ini.",
   co_card_number: "Nomor kartu", co_mm_yy: "BB/TT", co_expiry: "Masa berlaku", co_pay_amount: "Bayar {amount}",
   co_card_secured_otp: "Diamankan oleh DOKU · isi data kartu di halaman aman DOKU, bank kamu mungkin meminta OTP. Nomor kartumu langsung ke DOKU, tidak pernah ke kami.",
+  co_card_note: "Saat ini hanya kartu terbitan bank Indonesia, bayar penuh (belum bisa cicilan). Kartu luar negeri belum bisa — pakai VA atau QRIS.",
   co_card_page_title: "Bayar dengan kartu (DOKU)",
   co_card_doku_hint: "Setelah tekan bayar, halaman kartu aman DOKU (3-D Secure) muncul di sini. Nomor kartumu tidak pernah ke kami.",
   co_ew_app_hint: "Setelah tekan bayar, kamu diarahkan ke aplikasi {app} lalu kembali ke halaman ini.",

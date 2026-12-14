@@ -1107,6 +1107,8 @@ class Component extends DCLogic {
     const h = React.createElement, s = this.state;
     const wrap = ch => h('div', { style: { margin: '-4px 0 4px', padding: 14, borderRadius: '0 0 18px 18px', background: '#faf9f7', border: '1px solid rgba(227,10,46,.25)', borderTop: 'none', display: 'flex', flexDirection: 'column', gap: 10, animation: 'pFade .25s ease' } }, ch);
     const small = { fontSize: 13, color: '#5a5a5a', lineHeight: 1.45 };
+    // Owner 2026-12-14: DOKU cards — Indonesian-issued only, full payment (no installments yet).
+    const cardNote = k => h('div', { key: k, style: { fontSize: 13, lineHeight: 1.45, color: '#7a4b00', background: '#fff7e6', border: '1px solid #f3d9a4', borderRadius: 10, padding: '8px 10px' } }, this.tx('co_card_note'));
     const chip = (on, label, onClick, logo) => h('button', { key: label, onClick, style: { all: 'unset', cursor: 'pointer', boxSizing: 'border-box', minHeight: 46, padding: '8px 12px', borderRadius: 14, background: '#fff', border: on ? '2px solid #e30a2e' : '1px solid rgba(13,13,13,.12)', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 14, textAlign: 'center' } }, logo ? logoEl(logo, label) : label);
     const input = (val, set, ph, extra) => h('input', Object.assign({ value: val || '', placeholder: ph, onChange: e => set(e.target.value), style: { boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(13,13,13,.15)', fontSize: 16, outline: 'none', background: '#fff', fontFamily: "'JetBrains Mono',monospace" } }, extra || {}));
     if (id === 'va') {
@@ -1123,10 +1125,11 @@ class Component extends DCLogic {
     if (id === 'credit' || id === 'debit') {
       if (s.cardUrl) {
         return wrap([h('div', { key: 'h', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 } }, h('div', { style: { fontWeight: 700, minWidth: 0 } }, this.tx('co_card_page_title')), h('button', { onClick: () => this.setState({ cardUrl: '' }), style: { all: 'unset', cursor: 'pointer', fontSize: 13, textDecoration: 'underline', color: '#5a5a5a', minHeight: 44, display: 'inline-flex', alignItems: 'center' } }, this.tx('co_cancel'))),
+          cardNote('cn'),
           h('iframe', { key: 'f', src: s.cardUrl, title: this.tx('co_card_page_title'), allow: 'payment', style: { width: '100%', height: 640, border: '1px solid rgba(13,13,13,.1)', borderRadius: 14, background: '#fff' } }),
           h('div', { key: 'n', style: small }, this.tx('co_card_secured_otp'))]);
       }
-      if (!s.xReady || !s.cardKey) return wrap([h('div', { key: 's', style: small }, this.tx('co_card_doku_hint'))]);
+      if (!s.xReady || !s.cardKey) return wrap([cardNote('cn'), h('div', { key: 's', style: small }, this.tx('co_card_doku_hint'))]);
       if (s.threeDs) {
         return wrap([h('div', { key: 'h', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 } }, h('div', { style: { fontWeight: 700, minWidth: 0 } }, this.tx('co_3ds_title')), h('button', { onClick: () => this.cancel3ds(), style: { all: 'unset', cursor: 'pointer', fontSize: 13, textDecoration: 'underline', color: '#5a5a5a', minHeight: 44, display: 'inline-flex', alignItems: 'center' } }, this.tx('co_cancel'))),
           h('iframe', { key: 'f', src: s.threeDs, title: this.tx('co_3ds_frame'), style: { width: '100%', height: 460, border: '1px solid rgba(13,13,13,.1)', borderRadius: 14, background: '#fff' } }),
